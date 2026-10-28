@@ -2,6 +2,10 @@
 
 ## infrastructure explorer
 
+### 0.0.10 / 20.12.2026 Add RDS describe permissions
+
+- [update] Add `CoralogixDescribeRdsPolicy` granting `rds:DescribeDBInstances` and `rds:ListTagsForResource`, required to scan RDS instances
+
 ### 0.0.9 / 15.12.2026 External ID validation
 
 - Require at least 16 characters in `ExternalIdSecret` to match integration version 1.1.0 and later.
