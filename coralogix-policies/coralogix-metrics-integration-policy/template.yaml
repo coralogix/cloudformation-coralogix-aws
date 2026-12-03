@@ -33,7 +33,7 @@ Parameters:
   CoralogixCompanyId:
     Type: String
     Description: Your coralogix account company ID, will be used for security validation.
-    AllowedPattern: "[0-9]*"
+    AllowedPattern: "[0-9]+"
 
 Mappings:
   CoralogixEnvironment:

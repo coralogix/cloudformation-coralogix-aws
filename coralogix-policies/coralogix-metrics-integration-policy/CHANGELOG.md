@@ -5,6 +5,7 @@
 ### 26.11.2026 gov1 from commercial accounts
 
 - With `gov1` in a commercial (`aws`) account, trust the bridge role `coralogix-ingestion-gov1` in `628155959625` instead of GovCloud account `309801239943`
+- `CoralogixCompanyId` must not be empty, so the trust policy's `sts:ExternalId` is always `<ExternalIdSecret>@<CoralogixCompanyId>`
 
 ### 18.11.2026 Add GovCloud (gov1) region
 
