@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.0] - 2026-12-08
+
+### Changed
+
+- The role's trust policy always requires the external ID `<secret>@<CoralogixCompanyId>`, and the `ExternalId` output is always present. When `ExternalIdSecret` is blank, the secret is the stack's ID (the UUID in `AWS::StackId`).
+- Updating a stack created without `ExternalIdSecret` adds the condition to its role: enter the stack's `ExternalId` output in the Coralogix cloud account, or Coralogix can no longer assume the role.
+
 ## [1.1.0] - 2026-11-05
 
 ### Added
