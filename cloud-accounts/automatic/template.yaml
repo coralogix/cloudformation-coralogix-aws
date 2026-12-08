@@ -48,9 +48,9 @@ Parameters:
     MaxLength: 56
   ExternalIdSecret:
     Type: String
-    Default: ""
-    Description: Optional secret part of the external ID that sts:AssumeRole requires. Leave blank to use this stack's ID.
-    AllowedPattern: '^$|^[\w+=,.:\/-]+$'
+    Description: Secret part of the external ID that sts:AssumeRole requires. Coralogix generates it and fills it in when you launch the stack from Coralogix.
+    AllowedPattern: '^[\w+=,.:\/-]+$'
+    MinLength: 1
     MaxLength: 64
   CustomAWSAccountId:
     Type: String
@@ -110,7 +110,6 @@ Rules:
         AssertDescription: CustomRoleSuffix is required when CoralogixRegion is CustomEndpoint.
 
 Conditions:
-  HasExternalIdSecret: !Not [!Equals [!Ref ExternalIdSecret, ""]]
   IsCustomEndpoint: !Equals [!Ref CoralogixRegion, CustomEndpoint]
 
 Resources:
@@ -476,12 +475,7 @@ Resources:
               - sts:AssumeRole
             Condition:
               StringEquals:
-                sts:ExternalId: !Sub
-                  - "${Secret}@${CoralogixCompanyId}"
-                  - Secret: !If
-                      - HasExternalIdSecret
-                      - !Ref ExternalIdSecret
-                      - !Select [2, !Split ["/", !Ref "AWS::StackId"]]
+                sts:ExternalId: !Sub "${ExternalIdSecret}@${CoralogixCompanyId}"
       ManagedPolicyArns:
         - !Sub arn:${AWS::Partition}:iam::aws:policy/ReadOnlyAccess
         - !Sub arn:${AWS::Partition}:iam::aws:policy/AWSResourceExplorerFullAccess
@@ -761,9 +755,4 @@ Outputs:
     Value: !GetAtt CoralogixAwsMetricsRole.Arn
   ExternalId:
     Description: The ExternalId of the Coralogix AWS Metrics role. Enter it in the Coralogix cloud account.
-    Value: !Sub
-      - "${Secret}@${CoralogixCompanyId}"
-      - Secret: !If
-          - HasExternalIdSecret
-          - !Ref ExternalIdSecret
-          - !Select [2, !Split ["/", !Ref "AWS::StackId"]]
+    Value: !Sub "${ExternalIdSecret}@${CoralogixCompanyId}"
