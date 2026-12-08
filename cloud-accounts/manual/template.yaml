@@ -50,8 +50,9 @@ Parameters:
     Type: String
     Description: Secret part of the external ID that sts:AssumeRole requires. Coralogix generates it and fills it in when you launch the stack from Coralogix.
     AllowedPattern: '^[\w+=,.:\/-]+$'
-    MinLength: 1
+    MinLength: 16
     MaxLength: 64
+    ConstraintDescription: "At least 16 characters from letters, digits and + = , . : / - _. Coralogix fills this in when you launch the stack from Coralogix."
   CustomAWSAccountId:
     Type: String
     Default: ""
