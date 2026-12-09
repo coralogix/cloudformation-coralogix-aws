@@ -32,9 +32,13 @@ For a more detailed description of the settigns and architecture of this AWS Kin
 | Parameter | Description | Default Value | Required |
 |---|---|---|---|
 | CloudwatchRetentionDays | Days of retention in Cloudwatch retention days | 1 | |
+| UseGeneratedNames | Set to `true` on a new StackSet to let CloudFormation name the CloudWatch Logs role and Firehose delivery stream. | `false` | |
 
 ## Notes:
 
+* Set `UseGeneratedNames` when creating a new StackSet. Enabling it on an existing stack replaces the CloudWatch Logs role and any explicitly named Firehose delivery stream. Update subscription filters that reference replaced ARNs.
+* When `UseGeneratedNames` is `true` and `SubsystemName` is empty, the subsystem defaults to `<AccountId>-<Region>`. Set an explicit `SubsystemName` to distinguish multiple stacks in the same account and Region.
+* The template uses the SAM transform. For self-managed StackSets, configure the administrator and execution roles and acknowledge `CAPABILITY_AUTO_EXPAND` and the applicable IAM capability. For service-managed StackSets, enable AWS Organizations trusted access and supply a custom execution role template with `CAPABILITY_NAMED_IAM` and `CAPABILITY_AUTO_EXPAND`. See the [AWS CreateStackSet API reference](https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_CreateStackSet.html).
 * Provide either `ApiKey` or `ApiKeySecretArn` (or both; the secret wins). `ApiKeySecretArn` requires a JSON secret `{"api_key": "..."}` — a different format from plaintext secrets used with `ApiKey` or CloudFormation `{{resolve:secretsmanager:...}}` dynamic references.
 * Switching an existing stack from `ApiKey` to `ApiKeySecretArn` replaces the Firehose delivery stream (the stream name becomes auto-generated). Update any CloudWatch Logs subscription filters that target the previous stream ARN after the update.
 * When `ApiKeySecretArn` is set, the Coralogix integration status notifier is omitted (it cannot read the runtime secret).

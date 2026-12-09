@@ -47,12 +47,19 @@ Parameters:
     Default: ""
   SubsystemName:
     Type: String
-    Description: The desired Subsystem Name within the Coralogix Platform. If not set, it will be the ARN.
+    Description: >-
+      The desired subsystem name in Coralogix. Leave empty to use the account ID and Region
+      when UseGeneratedNames is true, or the delivery stream ARN otherwise.
     Default: ""
   CloudwatchRetentionDays:
     Type: Number
     Description: Days of retention in Cloudwatch Log Groups.
     Default: 1
+  UseGeneratedNames:
+    Type: String
+    Description: Set to true for a new StackSet to let CloudFormation name the CloudWatch Logs role and Firehose delivery stream.
+    AllowedValues: ["false", "true"]
+    Default: "false"
   IntegrationTypeLogs:
     Type: String
     Description: The data structure of the Firehose delivery stream for logs [CloudWatch_JSON, WAF, CloudWatch_CloudTrail, EksFargate, Default, RawText].
@@ -71,7 +78,7 @@ Parameters:
     Default: ""
   
 Metadata:
-  SemanticVersion: 0.1.1
+  SemanticVersion: 0.1.2
   AWS::CloudFormation::Interface: 
     ParameterGroups: 
       - Label: 
@@ -86,6 +93,7 @@ Metadata:
           default: "Others"
         Parameters: 
           - CloudwatchRetentionDays
+          - UseGeneratedNames
       - Label: 
           default: "Logs Streaming"
         Parameters: 
@@ -123,9 +131,12 @@ Rules:
 
 Conditions:
   UseSecretsManager: !Not [!Equals [!Ref ApiKeySecretArn, ""]]
+  GenerateResourceNames: !Equals [!Ref UseGeneratedNames, "true"]
+  GenerateDeliveryStreamName: !Or [!Condition GenerateResourceNames, !Condition UseSecretsManager]
   UseKmsKey: !Not [!Equals [!Ref ApiKeyKmsKeyArn, ""]]
   IsApplicationName: !Not [!Equals [!Ref ApplicationName, ""]]
   IsSubsystemName: !Not [!Equals [!Ref SubsystemName, ""]]
+  DefaultSubsystemName: !And [!Condition GenerateResourceNames, !Not [!Condition IsSubsystemName]]
   IsIntegrationTypeLogs: !Not [!Equals [!Ref IntegrationTypeLogs, ""]]
   IsCustomDomain: !Equals [ !Ref CoralogixRegion, "Custom"]
   IsKinesisStreamAsSource: !Not [!Equals [ !Ref KinesisStreamAsSourceARN, "" ]]
@@ -161,7 +172,7 @@ Resources:
   CloudWatchLogsRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Sub '${AWS::StackName}-cloudwatchlogs'
+      RoleName: !If [GenerateResourceNames, !Ref "AWS::NoValue", !Sub "${AWS::StackName}-cloudwatchlogs"]
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -263,7 +274,7 @@ Resources:
     - BackupDataBucket
     Type: AWS::KinesisFirehose::DeliveryStream
     Properties:
-      DeliveryStreamName: !If [UseSecretsManager, !Ref "AWS::NoValue", !Sub "${AWS::StackName}-logs"]
+      DeliveryStreamName: !If [GenerateDeliveryStreamName, !Ref "AWS::NoValue", !Sub "${AWS::StackName}-logs"]
       DeliveryStreamType:
         !If
           - IsKinesisStreamAsSource
@@ -307,7 +318,11 @@ Resources:
               - IsSubsystemName
               - AttributeName: 'subsystemName'
                 AttributeValue: !Ref SubsystemName
-              - !Ref 'AWS::NoValue'
+              - !If
+                - DefaultSubsystemName
+                - AttributeName: 'subsystemName'
+                  AttributeValue: !Sub "${AWS::AccountId}-${AWS::Region}"
+                - !Ref 'AWS::NoValue'
             - !If
               - IsIntegrationTypeLogs
               - AttributeName: 'integrationType'
