@@ -37,7 +37,7 @@ Parameters:
       - CustomEndpoint
   CoralogixCompanyId:
     Type: String
-    Description: Your Coralogix company ID. Used to build the external ID when ExternalIdSecret is provided.
+    Description: Your Coralogix company ID. The external ID is <secret>@<company ID>.
     AllowedPattern: "[0-9]+"
     MaxLength: 64
   RoleName:
@@ -48,10 +48,11 @@ Parameters:
     MaxLength: 56
   ExternalIdSecret:
     Type: String
-    Default: ""
-    Description: Optional ExternalIdSecret to increase security for sts:AssumeRole.
-    AllowedPattern: '^$|^[\w+=,.:\/-]+$'
+    Description: Secret part of the external ID that sts:AssumeRole requires. Coralogix generates it and fills it in when you launch the stack from Coralogix.
+    AllowedPattern: '^[\w+=,.:\/-]+$'
+    MinLength: 16
     MaxLength: 64
+    ConstraintDescription: "At least 16 characters from letters, digits and + = , . : / - _. Coralogix fills this in when you launch the stack from Coralogix."
   CustomAWSAccountId:
     Type: String
     Default: ""
@@ -110,7 +111,6 @@ Rules:
         AssertDescription: CustomRoleSuffix is required when CoralogixRegion is CustomEndpoint.
 
 Conditions:
-  HasExternalId: !Not [!Equals [!Ref ExternalIdSecret, ""]]
   IsCustomEndpoint: !Equals [!Ref CoralogixRegion, CustomEndpoint]
 
 Resources:
@@ -146,11 +146,9 @@ Resources:
                       ]
             Action:
               - sts:AssumeRole
-            Condition: !If
-              - HasExternalId
-              - StringEquals:
-                  sts:ExternalId: !Sub "${ExternalIdSecret}@${CoralogixCompanyId}"
-              - !Ref "AWS::NoValue"
+            Condition:
+              StringEquals:
+                sts:ExternalId: !Sub "${ExternalIdSecret}@${CoralogixCompanyId}"
       ManagedPolicyArns:
         - !Sub arn:${AWS::Partition}:iam::aws:policy/ReadOnlyAccess
         - !Sub arn:${AWS::Partition}:iam::aws:policy/AWSResourceExplorerFullAccess
@@ -160,6 +158,5 @@ Outputs:
     Description: The ARN of the Coralogix AWS Metrics role.
     Value: !GetAtt CoralogixAwsMetricsRole.Arn
   ExternalId:
-    Condition: HasExternalId
-    Description: The ExternalId of the Coralogix AWS Metrics role.
+    Description: The ExternalId of the Coralogix AWS Metrics role. Enter it in the Coralogix cloud account.
     Value: !Sub "${ExternalIdSecret}@${CoralogixCompanyId}"
