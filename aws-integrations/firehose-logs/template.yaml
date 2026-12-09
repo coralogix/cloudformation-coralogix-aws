@@ -47,7 +47,9 @@ Parameters:
     Default: ""
   SubsystemName:
     Type: String
-    Description: The desired Subsystem Name within the Coralogix Platform. If not set, it will be the ARN.
+    Description: >-
+      The desired subsystem name in Coralogix. Leave empty to use the account ID and Region
+      when UseGeneratedNames is true, or the delivery stream ARN otherwise.
     Default: ""
   CloudwatchRetentionDays:
     Type: Number
@@ -134,6 +136,7 @@ Conditions:
   UseKmsKey: !Not [!Equals [!Ref ApiKeyKmsKeyArn, ""]]
   IsApplicationName: !Not [!Equals [!Ref ApplicationName, ""]]
   IsSubsystemName: !Not [!Equals [!Ref SubsystemName, ""]]
+  DefaultSubsystemName: !And [!Condition GenerateResourceNames, !Not [!Condition IsSubsystemName]]
   IsIntegrationTypeLogs: !Not [!Equals [!Ref IntegrationTypeLogs, ""]]
   IsCustomDomain: !Equals [ !Ref CoralogixRegion, "Custom"]
   IsKinesisStreamAsSource: !Not [!Equals [ !Ref KinesisStreamAsSourceARN, "" ]]
@@ -315,7 +318,11 @@ Resources:
               - IsSubsystemName
               - AttributeName: 'subsystemName'
                 AttributeValue: !Ref SubsystemName
-              - !Ref 'AWS::NoValue'
+              - !If
+                - DefaultSubsystemName
+                - AttributeName: 'subsystemName'
+                  AttributeValue: !Sub "${AWS::AccountId}-${AWS::Region}"
+                - !Ref 'AWS::NoValue'
             - !If
               - IsIntegrationTypeLogs
               - AttributeName: 'integrationType'
