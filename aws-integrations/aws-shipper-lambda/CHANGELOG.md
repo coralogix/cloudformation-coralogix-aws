@@ -4,6 +4,13 @@
 
 ### 🔐 Security 🔐
 
+- Update Protofetch to 0.1.23 to remove the optional `rsa` and `crypto-bigint`
+  entries from the lockfile (CVE-2023-49092 and RUSTSEC-2026-0387).
+
+## v1.5.3 / 2026-12-09
+
+### 🔐 Security 🔐
+
 - Update `rustix` to 1.1.6 (RUSTSEC-2026-0486) and `serde_json` to 1.0.157
   (RUSTSEC-2026-0659, -0649, -0650).
 
