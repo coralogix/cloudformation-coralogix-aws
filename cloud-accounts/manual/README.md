@@ -43,7 +43,7 @@ Apply all same-bucket changes sequentially. Best-effort owned-topic sharing insp
 | Parameter | Description | Default value | Required |
 |---|---|---|---|
 | `CoralogixRegion` | Coralogix region for your account. Allowed values are `staging`, `EU1`, `EU2`, `AP1`, `AP2`, `AP3`, `US1`, `US2`, `US3`, `gov1`, and `CustomEndpoint`. | `EU1` | :heavy_check_mark: |
-| `CoralogixCompanyId` | Numeric Coralogix company ID. The external ID is `<secret>@<CoralogixCompanyId>`. | | :heavy_check_mark: |
+| `CoralogixCompanyId` | Numeric Coralogix company ID. The external ID is `<ExternalIdSecret>@<CoralogixCompanyId>`. | | :heavy_check_mark: |
 | `RoleName` | Name of the IAM role to create for Coralogix. | `coralogix-cloud-account` | |
 | `ExternalIdSecret` | Secret part of the external ID that `sts:AssumeRole` requires. At least 16 characters. Coralogix generates it and fills it in when the stack is launched from Coralogix. | | :heavy_check_mark: |
 | `CustomAWSAccountId` | Custom 12-digit Coralogix AWS account ID. Required only when `CoralogixRegion` is `CustomEndpoint`. | | |
@@ -56,4 +56,4 @@ For BYOC (Bring Your Own Cloud) Coralogix environments, use `CoralogixRegion=Cus
 | Output | Description |
 |---|---|
 | `CoralogixAwsMetricsRoleArn` | ARN of the IAM role created for Coralogix. |
-| `ExternalId` | `<secret>@<CoralogixCompanyId>`, the value the role's trust policy requires. Enter it in the Coralogix cloud account. |
+| `ExternalId` | `<ExternalIdSecret>@<CoralogixCompanyId>`, the value the role's trust policy requires. Enter it in the Coralogix cloud account. |

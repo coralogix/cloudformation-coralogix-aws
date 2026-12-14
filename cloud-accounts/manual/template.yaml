@@ -2,7 +2,7 @@ AWSTemplateFormatVersion: 2010-09-09
 Description: Creates an IAM role allowing Coralogix to collect metrics from your AWS account.
 
 Metadata:
-  SemanticVersion: 1.0.0
+  SemanticVersion: 2.0.0
   AWS::CloudFormation::Interface:
     ParameterGroups:
       - Label:
@@ -37,7 +37,7 @@ Parameters:
       - CustomEndpoint
   CoralogixCompanyId:
     Type: String
-    Description: Your Coralogix company ID. The external ID is <secret>@<company ID>.
+    Description: Your Coralogix company ID. The external ID is <ExternalIdSecret>@<company ID>.
     AllowedPattern: "[0-9]+"
     MaxLength: 64
   RoleName:

@@ -2,7 +2,7 @@ AWSTemplateFormatVersion: 2010-09-09
 Description: Creates IAM roles allowing Coralogix to collect metrics, including over AWS PrivateLink, and manage CloudWatch and S3 log ingestion in your AWS account.
 
 Metadata:
-  SemanticVersion: 5.0.0
+  SemanticVersion: 6.0.0
   AWS::CloudFormation::Interface:
     ParameterGroups:
       - Label:
@@ -37,7 +37,7 @@ Parameters:
       - CustomEndpoint
   CoralogixCompanyId:
     Type: String
-    Description: Your Coralogix company ID. The external ID is <secret>@<company ID>.
+    Description: Your Coralogix company ID. The external ID is <ExternalIdSecret>@<company ID>.
     AllowedPattern: "[0-9]+"
     MaxLength: 64
   RoleName:
