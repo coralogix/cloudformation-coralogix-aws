@@ -23,7 +23,7 @@ The CDOT OTEL agent also features enhancements specific to ECS integration. Thes
 
 ### Logs
 
-The OTEL agent uses a [filelog receiver](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/receiver/filereceiver) to read the docker logs of all containers on the EC2 host. OTLP is also accepted. Coralogix provides the `awsecscontainermetricsd` receiver which enables metrics collection of all tasks on the same host. The [coralogix exporter](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/exporter/coralogixexporter) forwards telemetry to your configured Coralogix endpoint.
+The OTEL agent uses a [filelog receiver](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/receiver/filelogreceiver) to read the docker logs of all containers on the EC2 host. OTLP is also accepted. Coralogix provides the `awsecscontainermetricsd` receiver which enables metrics collection of all tasks on the same host. The [coralogix exporter](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/exporter/coralogixexporter) forwards telemetry to your configured Coralogix endpoint.
 
 Logs are collected from all containers that log to `/var/lib/docker/containers/*/*.log`. The container requires privileges to mount the read-only host filesystem path `/var/lib/docker/`.
 
