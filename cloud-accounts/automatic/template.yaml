@@ -448,7 +448,7 @@ Resources:
       RoleName: !Ref RoleName
       Tags:
         - Key: CoralogixCloudAccountTemplateVersion
-          Value: "5"
+          Value: "6"
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
