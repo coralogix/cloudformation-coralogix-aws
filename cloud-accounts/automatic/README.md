@@ -40,7 +40,7 @@ For PrivateLink delivery of metrics and S3 logs, the inline policy also allows m
 | `CoralogixRegion` | Coralogix region for your account. Allowed values are `staging`, `EU1`, `EU2`, `AP1`, `AP2`, `AP3`, `US1`, `US2`, `US3`, `gov1`, and `CustomEndpoint`. | `EU1` | :heavy_check_mark: |
 | `CoralogixCompanyId` | Numeric Coralogix company ID. The external ID is `<ExternalIdSecret>@<CoralogixCompanyId>`. | | :heavy_check_mark: |
 | `RoleName` | Name of the main IAM role to create. Static service roles use this name with `-fh`, `-ms`, `-logs`, `-lm`, `-shipper`, and `-plsh` suffixes. | `coralogix-cloud-account` | |
-| `ExternalIdSecret` | Secret part of the external ID that `sts:AssumeRole` requires. At least 16 characters. Coralogix generates it and fills it in when the stack is launched from Coralogix. | | :heavy_check_mark: |
+| `ExternalIdSecret` | Secret part of the external ID that `sts:AssumeRole` requires. Use 16 to 64 characters from A–Z, a–z, 0–9 and `_+=,.:/-`. Coralogix fills this in when you launch the stack from Coralogix. | | :heavy_check_mark: |
 | `CustomAWSAccountId` | Custom 12-digit Coralogix AWS account ID. Required only when `CoralogixRegion` is `CustomEndpoint`. | | |
 | `CustomRoleSuffix` | Custom suffix for the trusted `coralogix-ingestion-<suffix>` role. Required only when `CoralogixRegion` is `CustomEndpoint`. | | |
 
@@ -52,3 +52,5 @@ For BYOC (Bring Your Own Cloud) Coralogix environments, use `CoralogixRegion=Cus
 |---|---|
 | `CoralogixAwsMetricsRoleArn` | ARN of the IAM role created for Coralogix. |
 | `ExternalId` | `<ExternalIdSecret>@<CoralogixCompanyId>`, the value the role's trust policy requires. Enter it in the Coralogix cloud account. |
+
+When updating an existing stack, keep a valid secret. If the secret is missing or invalid, use the one provided in the Coralogix update steps if available, or supply a new one. If the `ExternalId` output changes, immediately copy the full value into the Coralogix cloud account so Coralogix can continue to assume the role.
