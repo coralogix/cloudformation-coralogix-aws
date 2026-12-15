@@ -2,6 +2,10 @@
 
 ## infrastructure explorer
 
+### 0.0.9 / 15.12.2026 External ID validation
+
+- Require at least 16 characters in `ExternalIdSecret` to match integration version 1.1.0 and later.
+
 ### 0.0.8 / 26.11.2026 gov1 from commercial accounts
 
 - [update] With `gov1` in a commercial (`aws`) account, trust the bridge role `coralogix-ingestion-gov1` in `628155959625` instead of GovCloud account `309801239943`
