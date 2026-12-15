@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.0.1] - 2026-12-15
+
+### Changed
+
+- The role's `CoralogixCloudAccountTemplateVersion` tag is `2`, matching the major version; 2.0.0 left it at `1`.
+- Tag the role with `CreatedByStackArn`, the ARN of the stack that created it, so the stack and its region can be found from the role.
+- The `ExternalIdSecret` description says to copy the secret from Coralogix when updating the stack.
+
 ## [2.0.0] - 2026-12-08
 
 ### Changed
