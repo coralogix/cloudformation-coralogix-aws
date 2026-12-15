@@ -2,7 +2,7 @@ AWSTemplateFormatVersion: 2010-09-09
 Description: Creates an IAM role allowing Coralogix to collect metrics from your AWS account.
 
 Metadata:
-  SemanticVersion: 2.0.0
+  SemanticVersion: 2.0.1
   AWS::CloudFormation::Interface:
     ParameterGroups:
       - Label:

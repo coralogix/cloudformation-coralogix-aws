@@ -2,7 +2,7 @@ AWSTemplateFormatVersion: 2010-09-09
 Description: Creates IAM roles allowing Coralogix to collect metrics, including over AWS PrivateLink, and manage CloudWatch and S3 log ingestion in your AWS account.
 
 Metadata:
-  SemanticVersion: 6.0.0
+  SemanticVersion: 6.0.1
   AWS::CloudFormation::Interface:
     ParameterGroups:
       - Label:
