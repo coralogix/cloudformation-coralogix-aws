@@ -48,11 +48,11 @@ Parameters:
     MaxLength: 56
   ExternalIdSecret:
     Type: String
-    Description: Secret part of the external ID that sts:AssumeRole requires. Coralogix generates it and fills it in when you launch the stack from Coralogix.
+    Description: Secret part of the external ID <ExternalIdSecret>@<company ID> that sts:AssumeRole requires. Coralogix fills it in when you create the stack from Coralogix. When you update the stack, copy it from the update steps in Coralogix.
     AllowedPattern: '^[\w+=,.:\/-]+$'
     MinLength: 16
     MaxLength: 64
-    ConstraintDescription: "At least 16 characters from letters, digits and + = , . : / - _. Coralogix fills this in when you launch the stack from Coralogix."
+    ConstraintDescription: "At least 16 characters from letters, digits and + = , . : / - _. Copy it from Coralogix: it is filled in when you create the stack, and shown in the update steps when you update it."
   CustomAWSAccountId:
     Type: String
     Default: ""
@@ -449,6 +449,8 @@ Resources:
       Tags:
         - Key: CoralogixCloudAccountTemplateVersion
           Value: "6"
+        - Key: CreatedByStackArn
+          Value: !Ref AWS::StackId
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:

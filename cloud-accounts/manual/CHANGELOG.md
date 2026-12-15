@@ -7,6 +7,8 @@
 - `ExternalIdSecret` is required, at least 16 characters, and the role's trust policy always requires the external ID `<ExternalIdSecret>@<CoralogixCompanyId>`. Coralogix generates the secret and passes it in the stack launch link. The `ExternalId` output is always present.
 - Updating a stack created without `ExternalIdSecret` needs a secret and adds the condition to its role: enter the stack's `ExternalId` output in the Coralogix cloud account, or Coralogix can no longer assume the role.
 - Tag the role with `CoralogixCloudAccountTemplateVersion` value `2`.
+- Tag the role with `CreatedByStackArn`, the ARN of the stack that created it, so the stack and its region can be found from the role.
+- The `ExternalIdSecret` description says to copy the secret from Coralogix when updating the stack.
 
 ## [1.1.0] - 2026-11-05
 
