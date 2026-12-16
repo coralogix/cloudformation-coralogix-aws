@@ -1,0 +1,35 @@
+# TEMPORARY: read-only check that the eco-system-automation app can read checks on and
+# admin-merge integration-definitions PRs it did not create. Remove before merging.
+name: TEMP probe app merge rights
+on:
+  pull_request:
+    paths:
+      - .github/workflows/tmp-probe-app-merge.yaml
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate app token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.ECO_SYSTEM_AUTOMATION_APP_ID }}
+          private-key: ${{ secrets.ECO_SYSTEM_AUTOMATION_APP_PRIVATE_KEY }}
+          owner: coralogix
+          repositories: integration-definitions
+      - name: Read checks and merge rights (no writes)
+        env:
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          set -u
+          repo=coralogix/integration-definitions
+          for pr in 1631 1664; do
+            echo "== #$pr ($(gh pr view $pr -R $repo --json author --jq .author.login))"
+            echo "checks readable: $(gh pr checks $pr -R $repo --json name,state --jq 'length' 2>&1)"
+            gh pr checks $pr -R $repo --json name,state \
+              --jq 'any(.[]; .name == "All Checks Status") as $agg | "All Checks Status present: \($agg)"' 2>&1
+            gh api graphql -f query="{repository(owner:\"coralogix\",name:\"integration-definitions\"){pullRequest(number:$pr){mergeStateStatus viewerCanMergeAsAdmin}}}" \
+              --jq '.data.repository.pullRequest | "mergeState: \(.mergeStateStatus)  viewerCanMergeAsAdmin: \(.viewerCanMergeAsAdmin)"' 2>&1
+          done

@@ -151,6 +151,28 @@ jobs:
             if [ "$line" == "aws-shipper-lambda" ];then
               mkdir -p integrations/shared/aws-shipper/v${template_version}
               mv template-directory/${line}-template.yaml integrations/shared/aws-shipper/v${template_version}/template.yaml
+              echo "shipper_sync=true" >> $GITHUB_ENV
+              # Add a revision on the new template to every integration whose latest
+              # revision uses the shared aws-shipper template. Found from the manifests,
+              # so renamed or new integrations need no list. A missing file fails the job.
+              for manifest in $(grep -l "shared/aws-shipper/" integrations/*/manifest.yaml); do
+                dir=$(dirname "$manifest")
+                latest=$(grep "cloudformation:" "$manifest" | tail -1)
+                case "$latest" in
+                  *"shared/aws-shipper/v${template_version}/"*) continue ;; # already synced
+                  *"shared/aws-shipper/"*) ;;
+                  *) continue ;; # moved to its own template
+                esac
+                rev=$(grep -E "^ *- revision:" "$manifest" | grep -oE '[^ ]+$' | tail -1)
+                new="${rev%.*}.$(( ${rev##*.} + 1 ))"
+                mkdir -p "$dir/v$new"
+                cp "$dir/v$rev/fields.yaml" "$dir/v$rev/groups.yaml" "$dir/v$new/"
+                printf '  - revision: %s\n    template:\n      type: CloudFormation\n      cloudformation: ../shared/aws-shipper/v%s/template.yaml\n    field_definitions: v%s/fields.yaml\n    group_definitions: v%s/groups.yaml\n' \
+                  "$new" "$template_version" "$new" "$new" >> "$manifest"
+                printf ' \n  - version: %s\n    description_md: |\n      # Changes\n      - Update AWS Logs Lambda shipper to v%s. Read [Changelog](https://github.com/coralogix/cloudformation-coralogix-aws/blob/master/aws-integrations/aws-shipper-lambda/CHANGELOG.md) for more details.\n' \
+                  "$new" "$template_version" >> "$dir/changelog.yaml"
+                echo "$(basename "$dir"): $rev -> $new"
+              done
             elif [ "$line" == "firehose-logs" ];then
               mkdir -p integrations/shared/firehose-logs/v${template_version}
               mv template-directory/${line}-template.yaml integrations/shared/firehose-logs/v${template_version}/template.yaml
@@ -222,3 +244,51 @@ jobs:
           fi
         env:
           GITHUB_TOKEN: ${{ secrets.GH_TOKEN }}
+
+      # Like the k8s, host, ec2 and ecs-ec2 syncs: wait for the PR's checks, then merge
+      # with the eco-system-automation GitHub App (allowed to merge without review).
+      - name: Generate app token
+        if: env.shipper_sync == 'true'
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.ECO_SYSTEM_AUTOMATION_APP_ID }}
+          private-key: ${{ secrets.ECO_SYSTEM_AUTOMATION_APP_PRIVATE_KEY }}
+          owner: coralogix
+          repositories: integration-definitions
+
+      - name: Merge pull request
+        if: env.shipper_sync == 'true'
+        run: |
+          # "All Checks Status" is the repo's aggregate gate, so CI that registers late
+          # (image builds, unit tests) is not merged past.
+          check_status() {
+            gh pr checks "${{ env.branch_name }}" --json name,state \
+              --jq 'any(.[]; .name == "All Checks Status" and .state == "SUCCESS")
+                    and all(.[]; .state == "SUCCESS" or .state == "NEUTRAL" or .state == "SKIPPED")'
+          }
+
+          max_wait_time=$((20 * 60))
+          elapsed_time=0
+          sleep_interval=15
+          echo "Waiting for all status checks to pass..."
+          sleep 15
+          while true; do
+            status=$(check_status 2>/dev/null || echo "false")
+            if [ "$status" == "true" ]; then
+              echo "All status checks passed. Merging the pull request..."
+              break
+            fi
+            if [ "$elapsed_time" -ge "$max_wait_time" ]; then
+              echo "Timeout reached: Status checks did not pass within 20 minutes."
+              gh pr checks "${{ env.branch_name }}" || true
+              exit 1
+            fi
+            echo "Not all checks passed yet. Waiting for $sleep_interval seconds..."
+            sleep $sleep_interval
+            elapsed_time=$((elapsed_time + sleep_interval))
+          done
+
+          gh pr merge --delete-branch --admin --squash "${{ env.branch_name }}"
+        env:
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
