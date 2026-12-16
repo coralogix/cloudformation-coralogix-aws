@@ -163,6 +163,7 @@ jobs:
                 echo "shipper_sync=true" >> $GITHUB_ENV
               else
                 shared=firehose-logs
+                echo "firehose_sync=true" >> $GITHUB_ENV
                 note="Update version to v${template_version}."
               fi
               mkdir -p integrations/shared/${shared}/v${template_version}
@@ -171,8 +172,14 @@ jobs:
               # revision uses this shared template. Found from the manifests, so renamed
               # or new integrations need no list. A tile that cannot be updated is skipped
               # and reported at the end, so the others still sync.
-              for manifest in $(grep -lE "^ +cloudformation: \.\./shared/${shared}/" integrations/*/manifest.yaml); do
+              for manifest in $(grep -l "shared/${shared}/" integrations/*/manifest.yaml); do
                 dir=$(dirname "$manifest")
+                # Any mention in another form (quoted, comment, other field) would be missed; report it.
+                if ! grep "shared/${shared}/" "$manifest" | tail -1 | grep -qE "^ +cloudformation: \.\./shared/${shared}/"; then
+                  echo "::warning::$(basename "$dir"): skipped, template path not in the expected form"
+                  sync_skipped="${sync_skipped:-}$(basename "$dir") "
+                  continue
+                fi
                 latest=$(grep -E '^ +cloudformation: ' "$manifest" | tail -1) # template lines only, not comments
                 case "$latest" in
                   *"shared/${shared}/v${template_version}/"*) continue ;; # already synced
@@ -247,10 +254,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
 
-      # Like the k8s, host, ec2 and ecs-ec2 syncs: wait for the PR's checks, then merge
+      # aws-shipper and firehose-logs: like the k8s, host, ec2 and ecs-ec2 syncs, wait for the PR's checks, then merge
       # with the eco-system-automation GitHub App (allowed to merge without review).
       - name: Merge pull request
-        if: env.shipper_sync == 'true'
+        if: env.shipper_sync == 'true' || env.firehose_sync == 'true'
         run: |
           # "All Checks Status" is the repo's aggregate gate, so CI that registers late
           # (image builds, unit tests) is not merged past.
@@ -300,8 +307,8 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           if [ -z "${SLACK_WEBHOOK_URL:-}" ]; then
-            echo "SLACK_WEBHOOK_URL not set; skipping notification"
-            exit 0
+            echo "::error::SLACK_WEBHOOK_URL is not set in this repo; no notification sent"
+            exit 1
           fi
           text="@team-eco-system integration-definitions sync failed: $RUN_URL"
           [ -z "$SKIPPED" ] || text="$text (tiles not updated: $SKIPPED)"
