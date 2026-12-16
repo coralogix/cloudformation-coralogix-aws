@@ -12,6 +12,11 @@ on:
     paths:
       - "**/template.yaml"
 
+# GITHUB_TOKEN only checks out this repo and reads the synced commit; integration-definitions
+# is written with the eco-system-automation app token.
+permissions:
+  contents: read
+
 # Slack turns @team-eco-system into a real group mention (link_names: 1), as it did
 # for the shipper release alerts. SLACK_MENTION is an optional repo variable override.
 env:
