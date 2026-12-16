@@ -158,34 +158,41 @@ jobs:
           while read line; do  
             ./replace_template.sh template-directory/${line}-template.yaml
             template_version=$(cat template-directory/${line}-template.yaml | grep "SemanticVersion" | grep -oE '[^ ]+$')
-            if [ "$line" == "aws-shipper-lambda" ];then
-              mkdir -p integrations/shared/aws-shipper/v${template_version}
-              mv template-directory/${line}-template.yaml integrations/shared/aws-shipper/v${template_version}/template.yaml
-              echo "shipper_sync=true" >> $GITHUB_ENV
+            if [ "$line" == "aws-shipper-lambda" ] || [ "$line" == "firehose-logs" ]; then
+              if [ "$line" == "aws-shipper-lambda" ]; then
+                shared=aws-shipper
+                note="Update AWS Logs Lambda shipper to v${template_version}."
+                echo "shipper_sync=true" >> $GITHUB_ENV
+              else
+                shared=firehose-logs
+                note="Update version to v${template_version}."
+              fi
+              mkdir -p integrations/shared/${shared}/v${template_version}
+              mv template-directory/${line}-template.yaml integrations/shared/${shared}/v${template_version}/template.yaml
               # Add a revision on the new template to every integration whose latest
-              # revision uses the shared aws-shipper template. Found from the manifests,
-              # so renamed or new integrations need no list. A missing file fails the job.
-              for manifest in $(grep -l "shared/aws-shipper/" integrations/*/manifest.yaml); do
+              # revision uses this shared template. Found from the manifests, so renamed
+              # or new integrations need no list. A missing revision folder fails the job.
+              for manifest in $(grep -l "shared/${shared}/" integrations/*/manifest.yaml); do
                 dir=$(dirname "$manifest")
                 latest=$(grep "cloudformation:" "$manifest" | tail -1)
                 case "$latest" in
-                  *"shared/aws-shipper/v${template_version}/"*) continue ;; # already synced
-                  *"shared/aws-shipper/"*) ;;
+                  *"shared/${shared}/v${template_version}/"*) continue ;; # already synced
+                  *"shared/${shared}/"*) ;;
                   *) continue ;; # moved to its own template
                 esac
                 rev=$(grep -E "^ *- revision:" "$manifest" | grep -oE '[^ ]+$' | tail -1)
                 new="${rev%.*}.$(( ${rev##*.} + 1 ))"
-                mkdir -p "$dir/v$new"
-                cp "$dir/v$rev/fields.yaml" "$dir/v$rev/groups.yaml" "$dir/v$new/"
-                printf '  - revision: %s\n    template:\n      type: CloudFormation\n      cloudformation: ../shared/aws-shipper/v%s/template.yaml\n    field_definitions: v%s/fields.yaml\n    group_definitions: v%s/groups.yaml\n' \
-                  "$new" "$template_version" "$new" "$new" >> "$manifest"
-                printf ' \n  - version: %s\n    description_md: |\n      # Changes\n      - Update AWS Logs Lambda shipper to v%s. Read [Changelog](https://github.com/coralogix/cloudformation-coralogix-aws/blob/master/aws-integrations/aws-shipper-lambda/CHANGELOG.md) for more details.\n' \
-                  "$new" "$template_version" >> "$dir/changelog.yaml"
+                cp -R "$dir/v$rev" "$dir/v$new" # fields, groups, post-installation steps
+                # Repeat the latest revision entry with the new versions, so keys such as
+                # post_installation_steps carry over.
+                entry=$(awk '/^  - revision:/ { block = "" } { block = block $0 "\n" } END { printf "%s", block }' "$manifest" \
+                  | sed -e "s|revision: ${rev}\$|revision: ${new}|" -e "s|v${rev}/|v${new}/|g" \
+                        -e "s|shared/${shared}/v[^/]*/|shared/${shared}/v${template_version}/|")
+                printf '%s\n' "$entry" >> "$manifest"
+                printf ' \n  - version: %s\n    description_md: |\n      # Changes\n      - %s Read [Changelog](https://github.com/coralogix/cloudformation-coralogix-aws/blob/master/aws-integrations/%s/CHANGELOG.md) for more details.\n' \
+                  "$new" "$note" "$line" >> "$dir/changelog.yaml"
                 echo "$(basename "$dir"): $rev -> $new"
               done
-            elif [ "$line" == "firehose-logs" ];then
-              mkdir -p integrations/shared/firehose-logs/v${template_version}
-              mv template-directory/${line}-template.yaml integrations/shared/firehose-logs/v${template_version}/template.yaml
             else
               mkdir -p integrations/${line}/v${template_version}
               mv template-directory/${line}-template.yaml integrations/${line}/v${template_version}/template.yaml
