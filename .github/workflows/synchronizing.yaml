@@ -171,9 +171,9 @@ jobs:
               # revision uses this shared template. Found from the manifests, so renamed
               # or new integrations need no list. A tile that cannot be updated is skipped
               # and reported at the end, so the others still sync.
-              for manifest in $(grep -l "shared/${shared}/" integrations/*/manifest.yaml); do
+              for manifest in $(grep -lE "^ +cloudformation: \.\./shared/${shared}/" integrations/*/manifest.yaml); do
                 dir=$(dirname "$manifest")
-                latest=$(grep "cloudformation:" "$manifest" | tail -1)
+                latest=$(grep -E '^ +cloudformation: ' "$manifest" | tail -1) # template lines only, not comments
                 case "$latest" in
                   *"shared/${shared}/v${template_version}/"*) continue ;; # already synced
                   *"shared/${shared}/"*) ;;
