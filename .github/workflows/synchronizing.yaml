@@ -92,7 +92,7 @@ jobs:
     needs: upload_files
     steps:
       # The eco-system-automation GitHub App creates and merges the PR, like the k8s,
-      # host, ec2 and ecs-ec2 syncs. GH_TOKEN is only used to read PR titles below.
+      # host, ec2 and ecs-ec2 syncs. github.token is only used to read the synced commit below.
       - name: Generate app token
         id: app-token
         uses: actions/create-github-app-token@v3
@@ -280,7 +280,8 @@ jobs:
       # aws-shipper and firehose-logs: like the k8s, host, ec2 and ecs-ec2 syncs, wait for the PR's checks, then merge
       # with the eco-system-automation GitHub App (allowed to merge without review).
       - name: Merge pull request
-        if: (env.shipper_sync == 'true' || env.firehose_sync == 'true') && env.other_sync != 'true'
+        # A skipped tile keeps the PR open, so it can be fixed on the same branch and merged with the rest.
+        if: (env.shipper_sync == 'true' || env.firehose_sync == 'true') && env.other_sync != 'true' && env.sync_skipped == ''
         run: |
           # "All Checks Status" is the repo's aggregate gate, so CI that registers late
           # (image builds, unit tests) is not merged past.
