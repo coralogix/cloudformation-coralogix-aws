@@ -11,8 +11,16 @@ on:
     branches: [master, main]
     paths:
       - "**/template.yaml"
+
+# GITHUB_TOKEN only checks out this repo and reads the synced commit; integration-definitions
+# is written with the eco-system-automation app token.
+permissions:
+  contents: read
+
+# Slack turns @team-eco-system into a real group mention (link_names: 1), as it did
+# for the shipper release alerts. SLACK_MENTION is an optional repo variable override.
 env:
-  LAST_COMMIT_MESSAGE: "${{ github.event.head_commit.message }}"
+  SLACK_MENTION: ${{ vars.SLACK_MENTION || '@team-eco-system' }}
 
 jobs:
   upload_files:
@@ -90,15 +98,27 @@ jobs:
 
   create_pr:
     runs-on: ubuntu-latest
+    outputs:
+      skipped: ${{ env.sync_skipped }}
     if: "${{ needs.upload_files.outputs.has_file_from_the_list_changed != 'false' }}"
     needs: upload_files
     steps:
+      # The eco-system-automation GitHub App creates and merges the PR, like the k8s,
+      # host, ec2 and ecs-ec2 syncs. github.token is only used to read the synced commit below.
+      - name: Generate app token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.ECO_SYSTEM_AUTOMATION_APP_ID }}
+          private-key: ${{ secrets.ECO_SYSTEM_AUTOMATION_APP_PRIVATE_KEY }}
+          owner: coralogix
+          repositories: integration-definitions
 
       - name: Checkout destination repository
         uses: actions/checkout@v4
         with:
           repository: coralogix/integration-definitions
-          token: ${{ secrets.GH_TOKEN }}
+          token: ${{ steps.app-token.outputs.token }}
 
       - name: Create template-directory
         run: mkdir ./template-directory
@@ -148,13 +168,73 @@ jobs:
           while read line; do  
             ./replace_template.sh template-directory/${line}-template.yaml
             template_version=$(cat template-directory/${line}-template.yaml | grep "SemanticVersion" | grep -oE '[^ ]+$')
-            if [ "$line" == "aws-shipper-lambda" ];then
-              mkdir -p integrations/shared/aws-shipper/v${template_version}
-              mv template-directory/${line}-template.yaml integrations/shared/aws-shipper/v${template_version}/template.yaml
-            elif [ "$line" == "firehose-logs" ];then
-              mkdir -p integrations/shared/firehose-logs/v${template_version}
-              mv template-directory/${line}-template.yaml integrations/shared/firehose-logs/v${template_version}/template.yaml
+            if [ "$line" == "aws-shipper-lambda" ] || [ "$line" == "firehose-logs" ]; then
+              if [ "$line" == "aws-shipper-lambda" ]; then
+                shared=aws-shipper
+                note="Update AWS Logs Lambda shipper to v${template_version}."
+                echo "shipper_sync=true" >> $GITHUB_ENV
+              else
+                shared=firehose-logs
+                echo "firehose_sync=true" >> $GITHUB_ENV
+                note="Update version to v${template_version}."
+              fi
+              mkdir -p integrations/shared/${shared}/v${template_version}
+              mv template-directory/${line}-template.yaml integrations/shared/${shared}/v${template_version}/template.yaml
+              # Add a revision on the new template to every integration whose latest
+              # revision uses this shared template. Found from the manifests, so renamed
+              # or new integrations need no list. A tile that cannot be updated is skipped
+              # and reported at the end, so the others still sync.
+              for manifest in $(grep -l "shared/${shared}/" integrations/*/manifest.yaml); do
+                dir=$(dirname "$manifest")
+                # Any mention in another form (quoted, comment, other field) would be missed; report it.
+                if ! grep "shared/${shared}/" "$manifest" | tail -1 | grep -qE "^ +cloudformation: \.\./shared/${shared}/"; then
+                  echo "::warning::$(basename "$dir"): skipped, template path not in the expected form"
+                  sync_skipped="${sync_skipped:-}$(basename "$dir") "
+                  continue
+                fi
+                # Base the new revision on the last released one, skipping `testing: true`
+                # revisions like the k8s sync does, so a test form is never released.
+                base=$(awk '
+                  /^  - revision:/ { if (block != "" && !testing) last = block; block = ""; testing = 0; started = 1 }
+                  /^ +testing: *true/ { testing = 1 }
+                  started { block = block $0 "\n" }
+                  END { if (block != "" && !testing) last = block; printf "%s", last }' "$manifest")
+                latest=$(printf '%s\n' "$base" | grep -E '^ +cloudformation: ' | tail -1) # template line only, not comments
+                case "$latest" in
+                  *"shared/${shared}/v${template_version}/"*) continue ;; # already synced
+                  *"shared/${shared}/"*) ;;
+                  *) continue ;; # moved to its own template
+                esac
+                rev=$(printf '%s\n' "$base" | head -1 | grep -oE '[^ ]+$')
+                top=$(grep -E "^  - revision:" "$manifest" | grep -oE '[^ ]+$' | sort -V | tail -1) # numbered after any test revision
+                if ! [[ "$rev" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$top" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || [ ! -d "$dir/v$rev" ]; then
+                  echo "::warning::$(basename "$dir"): skipped, no folder for latest released revision '$rev'"
+                  sync_skipped="${sync_skipped:-}$(basename "$dir") "
+                  continue
+                fi
+                new="${top%.*}.$(( ${top##*.} + 1 ))"
+                # The tile form (fields.yaml) is copied as is. List parameters that are new in
+                # this template and not in the form, so each release shows what needs a decision.
+                prev_tpl="$dir/${latest#*cloudformation: }"
+                if [ -f "$prev_tpl" ]; then
+                  missing=$(comm -23 <(yq '.Parameters | keys | .[]' "integrations/shared/${shared}/v${template_version}/template.yaml" | sort) \
+                                     <(yq '.Parameters | keys | .[]' "$prev_tpl" | sort) \
+                            | comm -23 - <(yq '.fields[].name' "$dir/v$rev/fields.yaml" | sort) | paste -sd, -)
+                  [ -z "$missing" ] || echo "- $(basename "$dir"): ${missing//,/, }" >> "$RUNNER_TEMP/new-params.md"
+                fi
+                cp -R "$dir/v$rev" "$dir/v$new" # fields, groups, post-installation steps
+                # Repeat the base revision entry with the new versions, so keys such as
+                # post_installation_steps carry over.
+                entry=$(printf '%s\n' "$base" | grep -vE '^ +testing:' \
+                  | sed -e "s|revision: ${rev}\$|revision: ${new}|" -e "s|v${rev}/|v${new}/|g" \
+                        -e "s|shared/${shared}/v[^/]*/|shared/${shared}/v${template_version}/|")
+                printf '%s\n' "$entry" >> "$manifest"
+                printf ' \n  - version: %s\n    description_md: |\n      # Changes\n      - %s Read [Changelog](https://github.com/coralogix/cloudformation-coralogix-aws/blob/master/aws-integrations/%s/CHANGELOG.md) for more details.\n' \
+                  "$new" "$note" "$line" >> "$dir/changelog.yaml"
+                echo "$(basename "$dir"): $rev -> $new"
+              done
             else
+              echo "other_sync=true" >> $GITHUB_ENV # not auto-merged
               mkdir -p integrations/${line}/v${template_version}
               mv template-directory/${line}-template.yaml integrations/${line}/v${template_version}/template.yaml
             fi
@@ -166,6 +246,8 @@ jobs:
             fi
 
           done < changed-integration.txt
+          echo "sync_skipped=${sync_skipped:-}" >> $GITHUB_ENV
+          if [ -f "$RUNNER_TEMP/new-params.md" ]; then echo "new_params=true" >> $GITHUB_ENV; fi
 
           rm replace_template.sh
           rm custom_lambda_code.yaml
@@ -174,7 +256,7 @@ jobs:
           git add .
           echo "branch_name=$branch_name" >> $GITHUB_ENV
         env:
-          GITHUB_TOKEN: ${{ secrets.GH_TOKEN }}
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
 
       - name: commit change
         uses: planetscale/ghcommit-action@v0.1.19
@@ -184,41 +266,117 @@ jobs:
           branch: ${{env.branch_name}}
           file_pattern: '*.yaml *.md'
         env:
-          GITHUB_TOKEN: ${{secrets.GH_TOKEN}}
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
 
       - name: Create pull request
         run: |
-          pr_url=""
-          pr_name="sync from CF" # give the pr a defult name
-          last_pr_from_serverless=$(curl -s -H "Authorization: Bearer ${{ secrets.GH_TOKEN }}" \
-          "https://api.github.com/repos/coralogix/coralogix-aws-serverless/pulls?state=closed&base=master&sort=updated&direction=desc" \
-          | jq -r '.[0].title')
-          last_pr_from_shipper=$(curl -s -H "Authorization: Bearer ${{ secrets.GH_TOKEN }}" \
-          "https://api.github.com/repos/coralogix/coralogix-aws-shipper/pulls?state=closed&base=master&sort=updated&direction=desc" \
-          | jq -r '.[0].title')
-          if [[  "${{ env.LAST_COMMIT_MESSAGE }}" == "$last_pr_from_serverless" ]]; then
-            pr_name=$last_pr_from_serverless
-            pr_url=$(curl -s -H "Authorization: Bearer ${{ secrets.GH_TOKEN }}" \
-            "https://api.github.com/repos/coralogix/coralogix-aws-serverless/pulls?state=closed&base=master&sort=updated&direction=desc" \
-            | jq -r '.[0].html_url')
-          elif [[ "${{ env.LAST_COMMIT_MESSAGE }}" == "$last_pr_from_shipper" ]]; then
-            pr_name=$last_pr_from_shipper
-            pr_url=$(curl -s -H "Authorization: Bearer ${{ secrets.GH_TOKEN }}" \
-            "https://api.github.com/repos/coralogix/coralogix-aws-shipper/pulls?state=closed&base=master&sort=updated&direction=desc" \
-            | jq -r '.[0].html_url')
-          else # get the last pr from CF in case that the trigger to the sync was from CF 
-            pr_name=$(curl -s -H "Authorization: Bearer ${{ secrets.GH_TOKEN }}" \
-          "https://api.github.com/repos/coralogix/cloudformation-coralogix-aws/pulls?state=closed&base=master&sort=updated&direction=desc" \
-          | jq -r '.[0].title')
-            pr_url=$(curl -s -H "Authorization: Bearer ${{ secrets.GH_TOKEN }}" \
-            "https://api.github.com/repos/coralogix/cloudformation-coralogix-aws/pulls?state=closed&base=master&sort=updated&direction=desc" \
-            | jq -r '.[0].html_url')
+          # Name the PR after the synced commit: its first line is the source PR's title and number.
+          commit=$(GH_TOKEN="${{ github.token }}" gh api "repos/${{ github.repository }}/commits/${{ inputs.refToBuild || github.sha }}" \
+            --jq '.sha + " " + (.commit.message | split("\n")[0])')
+          sha=${commit%% *}
+          pr_name=${commit#* }
+          pr_url="https://github.com/${{ github.repository }}/commit/$sha"
+          new_params=""
+          if [ -f "$RUNNER_TEMP/new-params.md" ]; then
+            new_params=$(printf '\n\nNew template parameters that are not in the tile form, so users cannot set them from the UI:\n%s' "$(cat "$RUNNER_TEMP/new-params.md")")
           fi
           pr_exists=$(gh pr list --base master --head "${{env.branch_name}}" --json number -q '.[].number')
           if [[ -n "$pr_exists" ]]; then
             echo "Pull request already exists: #$pr_exists"
           else
-            gh pr create --base master --head "${{env.branch_name}}" --title "${pr_name}" --body "This pull request syncs the changes from the cloudformation repo to this repo. link to the original PR $pr_url. **dummy ticket to pass ticket validate[CDS-1708]** "
+            gh pr create --base master --head "${{env.branch_name}}" --title "${pr_name}" --body "This pull request syncs the changes from the cloudformation repo to this repo. Synced commit: $pr_url. **dummy ticket to pass ticket validate[CDS-1708]** ${new_params}"
           fi
         env:
-          GITHUB_TOKEN: ${{ secrets.GH_TOKEN }}
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+
+      # aws-shipper and firehose-logs: like the k8s, host, ec2 and ecs-ec2 syncs, wait for the PR's checks, then merge
+      # with the eco-system-automation GitHub App (allowed to merge without review).
+      - name: Merge pull request
+        # A skipped tile keeps the PR open, so it can be fixed on the same branch and merged with the rest.
+        if: (env.shipper_sync == 'true' || env.firehose_sync == 'true') && env.other_sync != 'true' && env.sync_skipped == ''
+        run: |
+          # "All Checks Status" is the repo's aggregate gate, so CI that registers late
+          # (image builds, unit tests) is not merged past.
+          check_status() {
+            gh pr checks "${{ env.branch_name }}" --json name,state \
+              --jq 'any(.[]; .name == "All Checks Status" and .state == "SUCCESS")
+                    and all(.[]; .state == "SUCCESS" or .state == "NEUTRAL" or .state == "SKIPPED")'
+          }
+
+          max_wait_time=$((20 * 60))
+          elapsed_time=0
+          sleep_interval=15
+          echo "Waiting for all status checks to pass..."
+          sleep 15
+          while true; do
+            status=$(check_status 2>/dev/null || echo "false")
+            if [ "$status" == "true" ]; then
+              echo "All status checks passed. Merging the pull request..."
+              break
+            fi
+            if [ "$(gh pr checks "${{ env.branch_name }}" --json state --jq 'any(.[]; .state | IN("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"))' 2>/dev/null)" == "true" ]; then
+              echo "A check failed:"
+              gh pr checks "${{ env.branch_name }}" || true
+              exit 1
+            fi
+            if [ "$elapsed_time" -ge "$max_wait_time" ]; then
+              echo "Timeout reached: Status checks did not pass within 20 minutes."
+              gh pr checks "${{ env.branch_name }}" || true
+              exit 1
+            fi
+            echo "Not all checks passed yet. Waiting for $sleep_interval seconds..."
+            sleep $sleep_interval
+            elapsed_time=$((elapsed_time + sleep_interval))
+          done
+
+          gh pr merge --delete-branch --admin --squash "${{ env.branch_name }}"
+        env:
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+
+      - name: Fail if a tile was skipped
+        if: env.sync_skipped != ''
+        run: |
+          echo "::error::Not updated: ${{ env.sync_skipped }}"
+          exit 1
+
+      - name: Report new parameters on Slack
+        if: success() && env.new_params == 'true'
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          pr=$(gh pr view "${{ env.branch_name }}" --json url -q .url)
+          text=$(printf '%s new template parameters are not in these tile forms (%s):\n%s' "$SLACK_MENTION" "$pr" "$(cat "$RUNNER_TEMP/new-params.md")")
+          jq -n --arg text "$text" '{text: $text, link_names: 1}' \
+            | curl -sf -X POST -H 'Content-type: application/json' --data @- "$SLACK_WEBHOOK_URL"
+
+      - name: Ask on Slack to merge the PR
+        if: success() && env.other_sync == 'true'
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          pr=$(gh pr view "${{ env.branch_name }}" --json url -q .url)
+          jq -n --arg text "$SLACK_MENTION integration-definitions sync PR needs review and merge: $pr" '{text: $text, link_names: 1}' \
+            | curl -sf -X POST -H 'Content-type: application/json' --data @- "$SLACK_WEBHOOK_URL"
+
+  # GitHub only emails the person who triggered the run, so post to Slack when either job fails.
+  notify_failure:
+    runs-on: ubuntu-latest
+    needs: [upload_files, create_pr]
+    if: failure()
+    steps:
+      - name: Notify Slack
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SKIPPED: ${{ needs.create_pr.outputs.skipped }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "${SLACK_WEBHOOK_URL:-}" ]; then
+            echo "::error::SLACK_WEBHOOK_URL is not set in this repo; no notification sent"
+            exit 1
+          fi
+          text="$SLACK_MENTION integration-definitions sync failed: $RUN_URL"
+          [ -z "$SKIPPED" ] || text="$text (tiles not updated: $SKIPPED)"
+          jq -n --arg text "$text" '{text: $text, link_names: 1}' \
+            | curl -sf -X POST -H 'Content-type: application/json' --data @- "$SLACK_WEBHOOK_URL"
