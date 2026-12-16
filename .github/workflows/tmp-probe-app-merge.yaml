@@ -25,7 +25,7 @@ jobs:
         run: |
           set -u
           repo=coralogix/integration-definitions
-          for pr in 1631 1664; do
+          for pr in 1631 1664 1663; do
             echo "== #$pr ($(gh pr view $pr -R $repo --json author --jq .author.login))"
             echo "checks readable: $(gh pr checks $pr -R $repo --json name,state --jq 'length' 2>&1)"
             gh pr checks $pr -R $repo --json name,state \
