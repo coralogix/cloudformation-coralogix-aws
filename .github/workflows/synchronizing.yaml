@@ -11,8 +11,6 @@ on:
     branches: [master, main]
     paths:
       - "**/template.yaml"
-env:
-  LAST_COMMIT_MESSAGE: "${{ github.event.head_commit.message }}"
 
 jobs:
   upload_files:
@@ -227,37 +225,17 @@ jobs:
 
       - name: Create pull request
         run: |
-          pr_url=""
-          pr_name="sync from CF" # give the pr a defult name
-          last_pr_from_serverless=$(curl -s -H "Authorization: Bearer ${{ secrets.GH_TOKEN }}" \
-          "https://api.github.com/repos/coralogix/coralogix-aws-serverless/pulls?state=closed&base=master&sort=updated&direction=desc" \
-          | jq -r '.[0].title')
-          last_pr_from_shipper=$(curl -s -H "Authorization: Bearer ${{ secrets.GH_TOKEN }}" \
-          "https://api.github.com/repos/coralogix/coralogix-aws-shipper/pulls?state=closed&base=master&sort=updated&direction=desc" \
-          | jq -r '.[0].title')
-          if [[  "${{ env.LAST_COMMIT_MESSAGE }}" == "$last_pr_from_serverless" ]]; then
-            pr_name=$last_pr_from_serverless
-            pr_url=$(curl -s -H "Authorization: Bearer ${{ secrets.GH_TOKEN }}" \
-            "https://api.github.com/repos/coralogix/coralogix-aws-serverless/pulls?state=closed&base=master&sort=updated&direction=desc" \
-            | jq -r '.[0].html_url')
-          elif [[ "${{ env.LAST_COMMIT_MESSAGE }}" == "$last_pr_from_shipper" ]]; then
-            pr_name=$last_pr_from_shipper
-            pr_url=$(curl -s -H "Authorization: Bearer ${{ secrets.GH_TOKEN }}" \
-            "https://api.github.com/repos/coralogix/coralogix-aws-shipper/pulls?state=closed&base=master&sort=updated&direction=desc" \
-            | jq -r '.[0].html_url')
-          else # get the last pr from CF in case that the trigger to the sync was from CF 
-            pr_name=$(curl -s -H "Authorization: Bearer ${{ secrets.GH_TOKEN }}" \
-          "https://api.github.com/repos/coralogix/cloudformation-coralogix-aws/pulls?state=closed&base=master&sort=updated&direction=desc" \
-          | jq -r '.[0].title')
-            pr_url=$(curl -s -H "Authorization: Bearer ${{ secrets.GH_TOKEN }}" \
-            "https://api.github.com/repos/coralogix/cloudformation-coralogix-aws/pulls?state=closed&base=master&sort=updated&direction=desc" \
-            | jq -r '.[0].html_url')
-          fi
+          # Name the PR after the synced commit: its first line is the source PR's title and number.
+          commit=$(GH_TOKEN="${{ github.token }}" gh api "repos/${{ github.repository }}/commits/${{ inputs.refToBuild || github.sha }}" \
+            --jq '.sha + " " + (.commit.message | split("\n")[0])')
+          sha=${commit%% *}
+          pr_name=${commit#* }
+          pr_url="https://github.com/${{ github.repository }}/commit/$sha"
           pr_exists=$(gh pr list --base master --head "${{env.branch_name}}" --json number -q '.[].number')
           if [[ -n "$pr_exists" ]]; then
             echo "Pull request already exists: #$pr_exists"
           else
-            gh pr create --base master --head "${{env.branch_name}}" --title "${pr_name}" --body "This pull request syncs the changes from the cloudformation repo to this repo. link to the original PR $pr_url. **dummy ticket to pass ticket validate[CDS-1708]** "
+            gh pr create --base master --head "${{env.branch_name}}" --title "${pr_name}" --body "This pull request syncs the changes from the cloudformation repo to this repo. Synced commit: $pr_url. **dummy ticket to pass ticket validate[CDS-1708]** "
           fi
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
