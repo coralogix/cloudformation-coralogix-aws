@@ -19,17 +19,19 @@ jobs:
           private-key: ${{ secrets.ECO_SYSTEM_AUTOMATION_APP_PRIVATE_KEY }}
           owner: coralogix
           repositories: integration-definitions
-      - name: Read checks and merge rights (no writes)
+      - name: Checkout integration-definitions with the app token
+        uses: actions/checkout@v4
+        with:
+          repository: coralogix/integration-definitions
+          token: ${{ steps.app-token.outputs.token }}
+      - name: Check app token rights (no writes)
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           set -u
           repo=coralogix/integration-definitions
-          for pr in 1631 1664 1663; do
-            echo "== #$pr ($(gh pr view $pr -R $repo --json author --jq .author.login))"
-            echo "checks readable: $(gh pr checks $pr -R $repo --json name,state --jq 'length' 2>&1)"
-            gh pr checks $pr -R $repo --json name,state \
-              --jq 'any(.[]; .name == "All Checks Status") as $agg | "All Checks Status present: \($agg)"' 2>&1
-            gh api graphql -f query="{repository(owner:\"coralogix\",name:\"integration-definitions\"){pullRequest(number:$pr){mergeStateStatus viewerCanMergeAsAdmin}}}" \
-              --jq '.data.repository.pullRequest | "mergeState: \(.mergeStateStatus)  viewerCanMergeAsAdmin: \(.viewerCanMergeAsAdmin)"' 2>&1
-          done
+          echo "repo permissions: $(gh api repos/$repo --jq '.permissions' 2>&1)"
+          echo "pr list: $(gh pr list -R $repo -L 1 --json number --jq '.[0].number' 2>&1)"
+          echo "checks on #1631: $(gh pr checks 1631 -R $repo --json name --jq 'length' 2>&1)"
+          # receive-pack needs write access, so a dry-run push proves push rights without pushing
+          if git push --dry-run origin HEAD:refs/heads/tmp-probe-app-token 2>&1; then echo "push rights: yes"; else echo "push rights: NO"; fi

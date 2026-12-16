@@ -93,12 +93,22 @@ jobs:
     if: "${{ needs.upload_files.outputs.has_file_from_the_list_changed != 'false' }}"
     needs: upload_files
     steps:
+      # The eco-system-automation GitHub App creates and merges the PR, like the k8s,
+      # host, ec2 and ecs-ec2 syncs. GH_TOKEN is only used to read PR titles below.
+      - name: Generate app token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.ECO_SYSTEM_AUTOMATION_APP_ID }}
+          private-key: ${{ secrets.ECO_SYSTEM_AUTOMATION_APP_PRIVATE_KEY }}
+          owner: coralogix
+          repositories: integration-definitions
 
       - name: Checkout destination repository
         uses: actions/checkout@v4
         with:
           repository: coralogix/integration-definitions
-          token: ${{ secrets.GH_TOKEN }}
+          token: ${{ steps.app-token.outputs.token }}
 
       - name: Create template-directory
         run: mkdir ./template-directory
@@ -196,7 +206,7 @@ jobs:
           git add .
           echo "branch_name=$branch_name" >> $GITHUB_ENV
         env:
-          GITHUB_TOKEN: ${{ secrets.GH_TOKEN }}
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
 
       - name: commit change
         uses: planetscale/ghcommit-action@v0.1.19
@@ -206,7 +216,7 @@ jobs:
           branch: ${{env.branch_name}}
           file_pattern: '*.yaml *.md'
         env:
-          GITHUB_TOKEN: ${{secrets.GH_TOKEN}}
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
 
       - name: Create pull request
         run: |
@@ -243,20 +253,10 @@ jobs:
             gh pr create --base master --head "${{env.branch_name}}" --title "${pr_name}" --body "This pull request syncs the changes from the cloudformation repo to this repo. link to the original PR $pr_url. **dummy ticket to pass ticket validate[CDS-1708]** "
           fi
         env:
-          GITHUB_TOKEN: ${{ secrets.GH_TOKEN }}
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
 
       # Like the k8s, host, ec2 and ecs-ec2 syncs: wait for the PR's checks, then merge
       # with the eco-system-automation GitHub App (allowed to merge without review).
-      - name: Generate app token
-        if: env.shipper_sync == 'true'
-        id: app-token
-        uses: actions/create-github-app-token@v3
-        with:
-          app-id: ${{ secrets.ECO_SYSTEM_AUTOMATION_APP_ID }}
-          private-key: ${{ secrets.ECO_SYSTEM_AUTOMATION_APP_PRIVATE_KEY }}
-          owner: coralogix
-          repositories: integration-definitions
-
       - name: Merge pull request
         if: env.shipper_sync == 'true'
         run: |
