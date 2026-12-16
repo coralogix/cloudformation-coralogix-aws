@@ -169,7 +169,8 @@ jobs:
               mv template-directory/${line}-template.yaml integrations/shared/${shared}/v${template_version}/template.yaml
               # Add a revision on the new template to every integration whose latest
               # revision uses this shared template. Found from the manifests, so renamed
-              # or new integrations need no list. A missing revision folder fails the job.
+              # or new integrations need no list. A tile that cannot be updated is skipped
+              # and reported at the end, so the others still sync.
               for manifest in $(grep -l "shared/${shared}/" integrations/*/manifest.yaml); do
                 dir=$(dirname "$manifest")
                 latest=$(grep "cloudformation:" "$manifest" | tail -1)
@@ -179,6 +180,11 @@ jobs:
                   *) continue ;; # moved to its own template
                 esac
                 rev=$(grep -E "^ *- revision:" "$manifest" | grep -oE '[^ ]+$' | tail -1)
+                if ! [[ "$rev" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || [ ! -d "$dir/v$rev" ]; then
+                  echo "::warning::$(basename "$dir"): skipped, no folder for latest revision '$rev'"
+                  sync_skipped="${sync_skipped:-}$(basename "$dir") "
+                  continue
+                fi
                 new="${rev%.*}.$(( ${rev##*.} + 1 ))"
                 cp -R "$dir/v$rev" "$dir/v$new" # fields, groups, post-installation steps
                 # Repeat the latest revision entry with the new versions, so keys such as
@@ -203,6 +209,7 @@ jobs:
             fi
 
           done < changed-integration.txt
+          echo "sync_skipped=${sync_skipped:-}" >> $GITHUB_ENV
 
           rm replace_template.sh
           rm custom_lambda_code.yaml
@@ -277,3 +284,26 @@ jobs:
           gh pr merge --delete-branch --admin --squash "${{ env.branch_name }}"
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+
+      - name: Fail if a tile was skipped
+        if: env.sync_skipped != ''
+        run: |
+          echo "::error::Not updated: ${{ env.sync_skipped }}"
+          exit 1
+
+      # GitHub only emails the person who triggered the run, so post to Slack.
+      - name: Notify Slack on failure
+        if: failure()
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SKIPPED: ${{ env.sync_skipped }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "${SLACK_WEBHOOK_URL:-}" ]; then
+            echo "SLACK_WEBHOOK_URL not set; skipping notification"
+            exit 0
+          fi
+          text="@team-eco-system integration-definitions sync failed: $RUN_URL"
+          [ -z "$SKIPPED" ] || text="$text (tiles not updated: $SKIPPED)"
+          jq -n --arg text "$text" '{text: $text, link_names: 1}' \
+            | curl -sf -X POST -H 'Content-type: application/json' --data @- "$SLACK_WEBHOOK_URL"
