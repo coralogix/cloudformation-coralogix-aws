@@ -12,8 +12,8 @@ on:
     paths:
       - "**/template.yaml"
 
-# Incoming webhooks only notify a Slack user group written as <!subteam^ID>.
-# Set the SLACK_MENTION repo variable to that form; the default is plain text.
+# Slack turns @team-eco-system into a real group mention (link_names: 1), as it did
+# for the shipper release alerts. SLACK_MENTION is an optional repo variable override.
 env:
   SLACK_MENTION: ${{ vars.SLACK_MENTION || '@team-eco-system' }}
 
