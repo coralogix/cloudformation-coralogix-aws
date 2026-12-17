@@ -2,9 +2,11 @@ AWSTemplateFormatVersion: 2010-09-09
 Description: The module will create a role to allow Coralogix scrape AWS infrastructure metadata
 Parameters:
   ExternalIdSecret:
-    Description: "ExternalIdSecret for sts:AssumeRole"
+    Description: "Enter at least 16 characters before the @. The template appends @ and your Coralogix company ID."
     Type: "String"
     AllowedPattern: "[\\w+=,.:\\/-]+"
+    MinLength: 16
+    ConstraintDescription: "Use at least 16 letters, digits or symbols from _+=,.:/- without the @company ID suffix."
   CoralogixRegion:
     Type: String
     Default: EU1
@@ -32,7 +34,7 @@ Parameters:
     AllowedPattern: "[0-9]*"
   CoralogixCompanyId:
     Type: String
-    Description: Your coralogix account company ID, will be used for security validation.
+    Description: Numeric company ID of the Coralogix team that will use this role.
     AllowedPattern: "[0-9]+"
 
 Mappings:

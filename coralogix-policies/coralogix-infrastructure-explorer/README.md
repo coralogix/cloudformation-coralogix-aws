@@ -10,7 +10,7 @@ The module will create a role with an inline policy to allow Coralogix integrati
 | RoleName | The name of the role that template will create in your AWS account | n\a | :heavy_check_mark: |
 | CustomAWSAccountId | In case you want to use a custom coralogix account, enter the aws account id that you want to use. | n\a | |
 | CoralogixCompanyId | Your coralogix account company ID, will be used for security validation. | n\a | :heavy_check_mark: |
-| ExternalId | "sts:ExternalId" this id is used for increased security, the value of the ExternalId will be `ExternalIdSecret@CoralogixCompanyId`. | n\a | :heavy_check_mark: |
+| ExternalIdSecret | Enter only the secret, at least 16 characters using letters (A–Z, a–z), digits or `_+=,.:/-`. The template appends `@` and `CoralogixCompanyId`. | n/a | :heavy_check_mark: |
 
 Run the following command to deploy the integration:
 
@@ -23,3 +23,9 @@ Get the ARN and ExternalId of the role:
 ```sh
 aws cloudformation describe-stacks --stack-name <the name of the stack that will be deploy in aws> --query "Stacks[0].Outputs" --output table
 ```
+
+## Upgrading to integration version 1.1.0 or later
+
+Use the stack's full `ExternalId` output (`<secret>@<company_id>`) in **External Id** in Coralogix. The company ID must match the team using the integration.
+
+If the ID is missing, the secret is shorter than 16 characters, or the company ID is wrong, update the existing stack with this template and corrected parameters first. Changing the ID changes the role's trust policy. Update Coralogix immediately afterward to avoid interrupting collection. Editing only the value in Coralogix will cause AWS to reject it.
