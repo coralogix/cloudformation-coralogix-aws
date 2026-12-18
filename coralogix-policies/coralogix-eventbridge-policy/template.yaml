@@ -31,6 +31,18 @@ Parameters:
     Type: String
     Description: In case you want to use a custom coralogix role, enter the role name that you want to use.
     Default: ''
+  CoralogixCompanyId:
+    Type: String
+    Description: Your Coralogix company ID. The external ID is <secret>@<company ID>.
+    AllowedPattern: "[0-9]+"
+    MaxLength: 64
+  ExternalIdSecret:
+    Type: String
+    Description: Secret part of the external ID that sts:AssumeRole requires. Coralogix generates it and fills it in when you launch the stack from Coralogix.
+    AllowedPattern: '^[\w+=,.:\/-]+$'
+    MinLength: 16
+    MaxLength: 64
+    ConstraintDescription: "At least 16 characters from letters, digits and + = , . : / - _. Coralogix fills this in when you launch the stack from Coralogix."
 Conditions:
   IsRegionUs2: !Equals
     - Ref: CoralogixRegionAlias
@@ -75,6 +87,9 @@ Resources:
                     - !Sub 'alerts-eventbus-${CoralogixRegionAlias}'
             Action:
               - sts:AssumeRole
+            Condition:
+              StringEquals:
+                sts:ExternalId: !Sub "${ExternalIdSecret}@${CoralogixCompanyId}"
       Policies:
         - PolicyName: CoralogixEventBridgeRolePolicy
           PolicyDocument:
@@ -84,3 +99,7 @@ Resources:
                 Action:
                   - events:PutEvents
                 Resource: !Ref EventBusArn
+Outputs:
+  ExternalId:
+    Description: The ExternalId the role's trust policy requires. Enter it in the Coralogix EventBridge webhook.
+    Value: !Sub "${ExternalIdSecret}@${CoralogixCompanyId}"

@@ -13,9 +13,17 @@ The module will create a role with an inline policy to allow Coralogix to send e
 | CustomCoralogixAccount | In case you want to use a custom coralogix account, enter the aws account id that you want to use.                                                 | n\a           |                    |
 | CustomCoralogixRole    | In case you want to use a custom coralogix role, enter the role name that you want to use.                                                         | n\a           |                    |
 | EventBusArn            | The ARN corresponding to the Event Bus that will receive events via the PutEvents method.                                                          | n\a           | :heavy_check_mark: |
+| CoralogixCompanyId     | Numeric Coralogix company ID. The external ID is `<secret>@<CoralogixCompanyId>`.                                                                  | n\a           | :heavy_check_mark: |
+| ExternalIdSecret       | Secret part of the external ID that `sts:AssumeRole` requires. At least 16 characters. Coralogix generates it and fills it in when the stack is launched from Coralogix. | n\a | :heavy_check_mark: |
+
+## Outputs
+
+| Output     | Description                                                                                                            |
+|------------|------------------------------------------------------------------------------------------------------------------------|
+| ExternalId | `<secret>@<CoralogixCompanyId>`, the value the role's trust policy requires. Enter it in the Coralogix EventBridge webhook. |
 
 Run the following command to deploy the integration:
 
 ```sh
-aws cloudformation deploy --capabilities CAPABILITY_IAM  CAPABILITY_NAMED_IAM --template-file template.yaml --stack-name <the name of the stack that will be deploy in aws> --parameter-overrides CoralogixRegionAlias=<coralogix account region> EventBusArn=<EventBusArn>
+aws cloudformation deploy --capabilities CAPABILITY_IAM  CAPABILITY_NAMED_IAM --template-file template.yaml --stack-name <the name of the stack that will be deploy in aws> --parameter-overrides CoralogixRegionAlias=<coralogix account region> EventBusArn=<EventBusArn> CoralogixCompanyId=<company id> ExternalIdSecret=<secret>
 ```
