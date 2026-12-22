@@ -140,8 +140,8 @@ Resources:
 
 Outputs:
   CoralogixAwsMetricsRoleArn:
-    Description: The ARN of the Coralogix AWS Metrics role.
+    Description: The ARN of the Coralogix Infrastructure Explorer role.
     Value: !GetAtt CoralogixAwsMetricsRole.Arn
   ExternalId:
-    Description: The ExternalId of the Coralogix AWS Metrics role.
+    Description: The ExternalId of the Coralogix Infrastructure Explorer role.
     Value: !Sub "${ExternalIdSecret}@${CoralogixCompanyId}"

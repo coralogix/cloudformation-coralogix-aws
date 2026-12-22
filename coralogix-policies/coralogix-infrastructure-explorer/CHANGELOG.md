@@ -2,6 +2,10 @@
 
 ## infrastructure explorer
 
+### 0.0.11 / 22.12.2026 Name the role in the output descriptions
+
+- [fix] The `CoralogixAwsMetricsRoleArn` and `ExternalId` outputs describe the Infrastructure Explorer role instead of the AWS Metrics role. The output keys stay, so stacks and scripts that read them by name are unaffected.
+
 ### 0.0.10 / 20.12.2026 Add RDS describe permissions
 
 - [update] Add `CoralogixDescribeRdsPolicy` granting `rds:DescribeDBInstances`, required to scan RDS instances
