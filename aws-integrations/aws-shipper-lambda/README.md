@@ -124,7 +124,7 @@ Use the tables below as a guide to configure your deployment. The configuration 
 
 Metrics delivery, REST log delivery, and direct Coralogix OTLP log delivery
 require an existing Coralogix
-[Send-Your-Data API key](https://coralogix.com/docs/send-your-data-management-api/)
+[Send-Your-Data API key](https://coralogix.com/docs/send-your-data-api-key/)
 and the appropriate [region](https://coralogix.com/docs/coralogix-domain/).
 Collector OTLP log delivery does not use Coralogix authentication: leave
 `ApiKey` empty and provide `OTLPEndpoint`.
@@ -924,7 +924,7 @@ The Coralogix AWS Shipper runs in **AWS GovCloud (US)** partitions (`us-gov-east
 
 ### GovCloud builds and the eMudhra CA compromise
 
-`template-govcloud.yaml` deploys **1.6.0**. Every release from 1.4.23 fixes the eMudhra CA compromise (CVE-2026-111943) on a NIST-validated AWS-LC FIPS module:
+`template-govcloud.yaml` deploys the release set in its `Release` mapping (`Release.Shipper.Version`). Every release from 1.4.23 fixes the eMudhra CA compromise (CVE-2026-111943) on a NIST-validated AWS-LC FIPS module:
 
 | Version | Certificate fix | FIPS module |
 | --- | --- | --- |
@@ -955,7 +955,7 @@ allow listing, so you need the exact key.
 
 ```bash
 REGION="us-gov-west-1"   # or us-gov-east-1
-VERSION="1.6.0"
+VERSION="<release>"     # Release.Shipper.Version in template-govcloud.yaml
 KEY="coralogix-aws-shipper-arm64-${VERSION}.zip"
 URL="https://coralogix-public-artifacts-${REGION}.s3.${REGION}.amazonaws.com/${KEY}"
 
@@ -976,10 +976,10 @@ Earlier versions of `template-govcloud.yaml` loaded the code from
 `coralogix-serverless-repo-<region>` and deployed 1.5.0. When you update a stack with
 this template:
 
-- **Default settings:** both functions move to 1.6.0 from the distribution bucket.
+- **Default settings:** both functions move to the template's release from the distribution bucket.
   Nothing else to do.
 - **Your own bucket** (`LambdaCodeBucket` / `CustomResourceCodeBucket`) **without
-  explicit keys:** the template now selects the 1.6.0 keys, so your bucket must contain
+  explicit keys:** the template now selects the keys of its release, so your bucket must contain
   them. Copy them there first (see [Using your own bucket](#using-your-own-bucket)), or
   set `LambdaCodeKey` and `CustomResourceCodeKey` to the version you already have.
 - **Explicit keys for a release before 1.4.23, without your own bucket:** those keys
@@ -998,7 +998,7 @@ also deploys in GovCloud. Set `govcloud_deployment = true` to enable FIPS on the
 loaded from the distribution bucket `coralogix-public-artifacts-<region>` unless
 `custom_s3_bucket` is set, in which case the module copies it there from the
 distribution bucket. Leave `source_code_version` empty to deploy the release this
-template deploys (1.6.0), or pin 1.4.23 or later; an older pin fails at plan.
+template deploys, or pin 1.4.23 or later; an older pin fails at plan.
 
 ### CloudFormation deployment
 
