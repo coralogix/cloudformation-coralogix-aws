@@ -132,6 +132,18 @@ aws cloudformation deploy --template-file template.yaml --stack-name <stack_name
         S3ConfigKey=<path/to/config.yaml>
 ```
 
+### Check that the agent is running
+
+A successful stack does not prove that the agent runs. ECS stops a daemon deployment only after several failed starts. In a small cluster, the deployment can succeed even when no agent starts, for example because the image tag does not exist. After each install or update, check the daemon:
+
+```sh
+aws ecs describe-daemon --region <region> \
+    --daemon-arn arn:aws:ecs:<region>:<account_id>:daemon/<ecs_cluster_name>/coralogix-otel-agent \
+    --query "daemon.currentRevisions[].[totalRunningCount,totalWithoutDaemonCount]"
+```
+
+The first number is the number of machines with a running agent. The second is the number of machines without one, and should be 0.
+
 ### Requirements and limitations
 
 - **Region:** The region must support the `AWS::ECS::Daemon` CloudFormation resource.
