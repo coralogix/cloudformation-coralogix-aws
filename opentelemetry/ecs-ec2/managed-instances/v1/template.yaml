@@ -195,6 +195,11 @@ Resources:
                         config_files:
                           - /otel-config/collector-config.yaml
                         initial_fallback_configs: [${FallbackConfigs}]
+                        # Fleet Manager configuration groups select agents by these attributes
+                        description:
+                          non_identifying_attributes:
+                            cx.agent.type: agent
+                            cx.cluster.name: "${ClusterName}"
 
                       storage:
                         directory: /etc/otelcol-contrib/supervisor-data/

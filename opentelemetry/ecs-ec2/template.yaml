@@ -24,6 +24,7 @@ Metadata:
         Parameters:
           - ComputeType
           - CapacityProviderArns
+          - ManagedInstancesSupervisedImageVersion
           - ManagedInstancesLogGroupName
 
       - Label:
@@ -116,6 +117,8 @@ Metadata:
         default: "Compute Type"
       CapacityProviderArns:
         default: "Managed Instances Capacity Provider ARNs"
+      ManagedInstancesSupervisedImageVersion:
+        default: "Managed Instances Supervised Image Version"
       ManagedInstancesLogGroupName:
         default: "Managed Instances Log Group Name (optional)"
 
@@ -301,6 +304,13 @@ Parameters:
       Required when ComputeType is ManagedInstances or Both.
     Default: ""
 
+  ManagedInstancesSupervisedImageVersion:
+    Type: String
+    Description: |
+      Supervised CDOT image version/tag for ECS Managed Instances, which need a newer version than SupervisedImageVersion.
+      Required when SupervisorEnabled is true and ComputeType is ManagedInstances or Both.
+    Default: ""
+
   ManagedInstancesLogGroupName:
     Type: String
     Description: |
@@ -346,6 +356,14 @@ Rules:
     Assertions:
       - Assert: !Not [!EachMemberEquals [!Ref CapacityProviderArns, ""]]
         AssertDescription: "CapacityProviderArns is required when ComputeType is ManagedInstances or Both."
+
+  ManagedInstancesRequireSupervisedImageVersion:
+    RuleCondition: !And
+      - !Not [!Equals [!Ref ComputeType, "EC2"]]
+      - !Equals [!Ref SupervisorEnabled, "true"]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref ManagedInstancesSupervisedImageVersion, ""]]
+        AssertDescription: "ManagedInstancesSupervisedImageVersion is required when SupervisorEnabled is true and ComputeType is ManagedInstances or Both."
 
   ManagedInstancesDoNotSupportProfiling:
     RuleCondition: !Equals [!Ref ComputeType, "ManagedInstances"]
@@ -998,7 +1016,7 @@ Resources:
         CapacityProviderArns: !Join [",", !Ref CapacityProviderArns]
         Image: !If
           - UseSupervisedImage
-          - !Sub "${SupervisedImageRepository}:${SupervisedImageVersion}"
+          - !Sub "${SupervisedImageRepository}:${ManagedInstancesSupervisedImageVersion}"
           - !If
             - UseImage
             - !Ref Image

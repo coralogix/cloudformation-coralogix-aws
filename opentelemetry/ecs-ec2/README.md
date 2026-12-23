@@ -90,6 +90,7 @@ When enabled, database operation traces are processed separately with dedicated 
 | HealthCheckStartPeriod | Health check start period (seconds)                                                                                                                                                                                               | 10                                                                       |                    |
 | ComputeType | Machines to deploy to: `EC2`, `ManagedInstances` or `Both`. See [ECS Managed Instances](#ecs-managed-instances). | EC2 |                    |
 | CapacityProviderArns | Comma-separated ARNs of the ECS Managed Instances capacity providers. Required when `ComputeType` is `ManagedInstances` or `Both`. | "" |                    |
+| ManagedInstancesSupervisedImageVersion | Version/tag of the supervised CDOT image on ECS Managed Instances. `SupervisedImageVersion` does not apply to them. Required when `SupervisorEnabled` is `true` and `ComputeType` is `ManagedInstances` or `Both`. | "" |                    |
 | ManagedInstancesLogGroupName | Existing CloudWatch log group for the agent's own logs on ECS Managed Instances. | "" |                    |
 
 ## ECS Managed Instances
@@ -142,18 +143,21 @@ aws ecs describe-daemon --region <region> \
     --query "daemon.currentRevisions[].[totalRunningCount,totalWithoutDaemonCount]"
 ```
 
-The first number is the number of machines with a running agent. The second is the number of machines without one, and should be 0.
+The first number is the number of machines with a running agent, and should match the number of ECS Managed Instances in the cluster. The second is the number of machines without one, and should be 0.
+
+If the agent stops, the applications on that machine keep running, but ECS might not start the agent again. Deploy a new revision of the daemon or replace the machine to get it back.
 
 ### Requirements and limitations
 
 - **Region:** The region must support the `AWS::ECS::Daemon` CloudFormation resource.
-- **Image version:** Requires CDOT `v0.5.21` or later, or supervised CDOT `TBD` or later. An existing stack keeps its current image version, so set `CDOTImageVersion` or `SupervisedImageVersion` when you change `ComputeType`.
+- **Image version:** Requires CDOT `v0.5.21` or later, or supervised CDOT `TBD` or later. An existing stack keeps its current `CDOTImageVersion`, so update it when you change `ComputeType`. With the Supervisor, set `ManagedInstancesSupervisedImageVersion`.
 - **Permissions:** The user that deploys the stack also needs permission to manage CloudFormation nested stacks and ECS daemons.
 - **Cluster name:** `ClusterName` must be the name of the cluster, not its ARN.
 - **Logs:** Only containers that use the `json-file` log driver are collected. ECS deletes the log files of a container when it removes the container, so the last lines of a short-lived container can be lost.
 - **Traces and OTLP:** Applications send data to the agent at `169.254.172.2`, on port `4317` (gRPC) or `4318` (HTTP).
 - **Ports:** All daemons on a machine share the same network, so another daemon cannot use the same ports as the agent.
-- **Memory:** `Memory` (2048 MiB by default) is reserved on every machine, and can make ECS choose larger ones.
+- **Memory and CPU:** `Memory` (2048 MiB by default) and 256 CPU units (0.25 vCPU) are reserved on every machine, and can make ECS choose larger ones.
+- **Supervisor:** The collector configuration must not contain the `opamp` extension, because the Supervisor adds its own. A custom Supervisor configuration (`S3SupervisorConfigKey`) must not contain `reports_remote_config`, and must set `cx.agent.type` and `cx.cluster.name` under `agent.description.non_identifying_attributes` for Fleet Manager configuration groups. With `ComputeType=Both`, the EC2 container instances use the same files.
 - **Configuration changes:** The agent reads its S3 configuration when it starts. Changing the file does not update running agents.
 - **Profiling:** Profiling is not supported on ECS Managed Instances. With `ComputeType=Both`, it runs only on the EC2 container instances.
 
