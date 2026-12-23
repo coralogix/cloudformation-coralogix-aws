@@ -20,6 +20,13 @@ Metadata:
           - InitialFallbackConfigs
 
       - Label:
+          default: "ECS Managed Instances Configuration"
+        Parameters:
+          - ComputeType
+          - CapacityProviderArns
+          - ManagedInstancesLogGroupName
+
+      - Label:
           default: "S3 Configuration"
         Parameters:
           - S3ConfigBucket
@@ -105,6 +112,12 @@ Metadata:
         default: "Health Check Start Period (seconds)"
       TaskRoleArn:
         default: "Task Role ARN (optional)"
+      ComputeType:
+        default: "Compute Type"
+      CapacityProviderArns:
+        default: "Managed Instances Capacity Provider ARNs"
+      ManagedInstancesLogGroupName:
+        default: "Managed Instances Log Group Name (optional)"
 
 Parameters:
   S3ConfigBucket:
@@ -273,6 +286,28 @@ Parameters:
       This is separate from the execution role which is used by ECS to pull images and retrieve secrets.
     Default: ""
 
+  ComputeType:
+    Type: String
+    Description: |
+      The type of machines in the cluster to deploy to: EC2 container instances, ECS Managed Instances, or both.
+      On ECS Managed Instances, installing, updating or deleting the agent replaces the machines.
+    AllowedValues: ["EC2", "ManagedInstances", "Both"]
+    Default: "EC2"
+
+  CapacityProviderArns:
+    Type: CommaDelimitedList
+    Description: |
+      ARNs of the ECS Managed Instances capacity providers to deploy to, written as a comma-separated list.
+      Required when ComputeType is ManagedInstances or Both.
+    Default: ""
+
+  ManagedInstancesLogGroupName:
+    Type: String
+    Description: |
+      Name of an existing CloudWatch log group for the agent's own logs on ECS Managed Instances.
+      Leave empty to use the default log driver.
+    Default: ""
+
 Rules:
   CollectorModeRequiresS3Config:
     RuleCondition: !Equals [!Ref SupervisorEnabled, "false"]
@@ -305,6 +340,18 @@ Rules:
         AssertDescription: "ProfilingS3ConfigBucket is required when profiling is enabled in collector mode."
       - Assert: !Not [!Equals [!Ref ProfilingS3ConfigKey, ""]]
         AssertDescription: "ProfilingS3ConfigKey is required when profiling is enabled in collector mode."
+
+  ManagedInstancesRequireCapacityProviders:
+    RuleCondition: !Not [!Equals [!Ref ComputeType, "EC2"]]
+    Assertions:
+      - Assert: !Not [!EachMemberEquals [!Ref CapacityProviderArns, ""]]
+        AssertDescription: "CapacityProviderArns is required when ComputeType is ManagedInstances or Both."
+
+  ManagedInstancesDoNotSupportProfiling:
+    RuleCondition: !Equals [!Ref ComputeType, "ManagedInstances"]
+    Assertions:
+      - Assert: !Equals [!Ref ProfilingEnabled, "false"]
+        AssertDescription: "Profiling is not supported on ECS Managed Instances."
 
 Conditions:
   UseImage: !Not [!Equals [!Ref Image, "none"]]
@@ -342,6 +389,9 @@ Conditions:
     - !Equals [!Ref TaskRoleArn, ""]
     - !Condition UseAnyS3Config
   EnableProfiling: !Equals [!Ref ProfilingEnabled, "true"]
+  DeployEC2: !Not [!Equals [!Ref ComputeType, "ManagedInstances"]]
+  DeployManagedInstances: !Not [!Equals [!Ref ComputeType, "EC2"]]
+  DeployBoth: !Equals [!Ref ComputeType, "Both"]
 
 
 
@@ -376,6 +426,7 @@ Mappings:
 Resources:
   OtelTaskDefinition:
     Type: AWS::ECS::TaskDefinition
+    Condition: DeployEC2
     Properties:
       ExecutionRoleArn: !Ref OtelTaskExecutionRole
       TaskRoleArn: !If
@@ -677,6 +728,7 @@ Resources:
 
   ECSService:
     Type: 'AWS::ECS::Service'
+    Condition: DeployEC2
     Properties:
       Cluster: !Ref ClusterName
       LaunchType: EC2
@@ -693,7 +745,12 @@ Resources:
       ServiceConnectConfiguration:
         Enabled: false
       PlacementStrategies: []
-      PlacementConstraints: []
+      # Keep this service off managed instances, where the managed daemon runs.
+      PlacementConstraints: !If
+        - DeployBoth
+        - - Type: memberOf
+            Expression: "attribute:ecs.capability.mi !exists"
+        - []
       Tags:
         - Key: 'ecs:service:stackId'
           Value: !Ref 'AWS::StackId'
@@ -916,9 +973,52 @@ Resources:
       ServiceConnectConfiguration:
         Enabled: false
       PlacementStrategies: []
-      PlacementConstraints: []
+      # Keep this service off managed instances, where the managed daemon runs.
+      PlacementConstraints: !If
+        - DeployBoth
+        - - Type: memberOf
+            Expression: "attribute:ecs.capability.mi !exists"
+        - []
       Tags:
         - Key: 'ecs:service:stackId'
           Value: !Ref 'AWS::StackId'
       EnableECSManagedTags: true
       TaskDefinition: !Ref ProfilingTaskDefinition
+
+  # A nested stack, because CloudFormation rejects a template that contains a resource type the
+  # region does not support, even when its condition is false. AWS::ECS::Daemon is not available
+  # in every region.
+  ManagedInstancesStack:
+    Type: AWS::CloudFormation::Stack
+    Condition: DeployManagedInstances
+    Properties:
+      TemplateURL: https://cgx-cloudformation-templates.s3.amazonaws.com/opentelemetry/ecs-ec2/managed-instances/v1/template.yaml
+      Parameters:
+        ClusterName: !Ref ClusterName
+        CapacityProviderArns: !Join [",", !Ref CapacityProviderArns]
+        Image: !If
+          - UseSupervisedImage
+          - !Sub "${SupervisedImageRepository}:${SupervisedImageVersion}"
+          - !If
+            - UseImage
+            - !Ref Image
+            - !Sub "coralogixrepo/coralogix-otel-collector:${CDOTImageVersion}"
+        Memory: !Ref Memory
+        SupervisorEnabled: !Ref SupervisorEnabled
+        S3ConfigBucket: !Ref S3ConfigBucket
+        S3ConfigKey: !Ref S3ConfigKey
+        S3SupervisorConfigKey: !Ref S3SupervisorConfigKey
+        InitialFallbackConfigs: !Join [",", !Ref InitialFallbackConfigs]
+        CoralogixDomain: !FindInMap [CoralogixRegionMap, !Ref CoralogixRegion, Domain]
+        CoralogixApiKey: !Ref CoralogixApiKey
+        ExecutionRoleArn: !GetAtt OtelTaskExecutionRole.Arn
+        TaskRoleArn: !If
+          - UseCustomTaskRole
+          - !Ref TaskRoleArn
+          - !If [CreateTaskRole, !GetAtt OtelTaskRole.Arn, ""]
+        LogGroupName: !Ref ManagedInstancesLogGroupName
+        HealthCheckEnabled: !Ref HealthCheckEnabled
+        HealthCheckInterval: !Ref HealthCheckInterval
+        HealthCheckTimeout: !Ref HealthCheckTimeout
+        HealthCheckRetries: !Ref HealthCheckRetries
+        HealthCheckStartPeriod: !Ref HealthCheckStartPeriod
