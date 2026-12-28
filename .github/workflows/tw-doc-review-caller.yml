@@ -1,0 +1,14 @@
+name: TW doc review
+
+on:
+  pull_request:
+    paths:
+      - 'opentelemetry/ecs-ec2/README.md'
+
+jobs:
+  tw-review:
+    uses: coralogix/documentation/.github/workflows/tw-doc-review.yml@master
+    with:
+      doc_paths: 'opentelemetry/ecs-ec2/README.md'
+      shadow: true
+    secrets: inherit
