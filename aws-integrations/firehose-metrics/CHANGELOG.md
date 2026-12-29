@@ -5,6 +5,9 @@
 <!-- ### version / full date -->
 <!-- * [Update/Bug fix] message that describes the changes that you apply -->
 
+### 0.1.9 / 14 Dec 2026
+* [Update] Default `LambdaProcessorVersion`: processor 0.1.21 (commercial and GovCloud). Stacks with `LambdaProcessorVersion` empty update the processor in place; stacks with an explicit version keep it.
+
 ### 0.1.8 / 19 Nov 2026
 * [Update] Default `LambdaProcessorVersion`: processor 0.1.20 (commercial and GovCloud). Stacks with `LambdaProcessorVersion` empty update the processor in place; stacks with an explicit version keep it.
 
