@@ -5,6 +5,11 @@
 <!-- ### version / full date -->
 <!-- * [Update/Bug fix] message that describes the changes that you apply -->
 
+### 1.0.14 / 2026-12-23
+- [Feature] Added support for ECS Managed Instances, where the agent runs as an ECS Managed Daemon. Set `ComputeType` to `ManagedInstances` or `Both`, and `CapacityProviderArns` to the capacity providers to deploy to. The default, `EC2`, does not change existing deployments.
+- [Feature] Added `ManagedInstancesSupervisedImageVersion` to set the supervised image version on ECS Managed Instances separately from `SupervisedImageVersion`.
+- [Feature] Added `ManagedInstancesLogGroupName` to send the agent's own logs on ECS Managed Instances to CloudWatch.
+
 ### 1.0.13 / 2026-08-11
 * [Update] Migrate Coralogix endpoints to the regional domain format `<region>.coralogix.com` (`coralogix.com`, `coralogix.us`, `coralogix.in`, `coralogixsg.com`, `cx498.coralogix.com` -> `eu1`/`us1`/`ap1`/`ap2`/`us2.coralogix.com`).
 * [Feature] Add `US3` (`us3.coralogix.com`) as a supported `CoralogixRegion`.
