@@ -17,7 +17,7 @@ Metadata:
       - logs
       - event-log
     HomePageUrl: https://coralogix.com
-    SemanticVersion: 1.1.0
+    SemanticVersion: 1.1.1
     SourceCodeUrl: "https://github.com/coralogix/coralogix-aws-serverless"
   AWS::CloudFormation::Interface:
     ParameterGroups:
@@ -247,7 +247,7 @@ Resources:
       CodeUri:
         Bucket: !Sub 'coralogix-serverless-repo-${AWS::Region}'
         # Versioned: CloudFormation only redeploys the code when the key changes, and this runtime needs the new code.
-        Key: sf-eventlog-1.1.0.zip
+        Key: sf-eventlog-1.1.1.zip
       Handler: app.lambda_handler
       Runtime: python3.14
       Architectures:
