@@ -4,7 +4,6 @@ AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: >
   Coralgoix Event-log SAM app - send salesforce event logs to Coraloigx
-
 Metadata:
   AWS::ServerlessRepo::Application:
     Name: Coralogix-event-log
@@ -18,7 +17,7 @@ Metadata:
       - logs
       - event-log
     HomePageUrl: https://coralogix.com
-    SemanticVersion: 1.0.3
+    SemanticVersion: 1.1.1
     SourceCodeUrl: "https://github.com/coralogix/coralogix-aws-serverless"
   AWS::CloudFormation::Interface:
     ParameterGroups:
@@ -47,6 +46,7 @@ Metadata:
           - FunctionTimeout
           - FunctionSchedule
           - NotificationEmail
+          - SnsKmsKeyArn
       - Label:
           default: Script Configuration
         Parameters:
@@ -89,15 +89,23 @@ Metadata:
 Parameters:
   CoralogixRegion:
     Type: String
-    Description: The Coralogix location region [Europe, Europe2, India, Singapore, US, US2]
+    Description: The Coralogix location region [EU1, EU2, AP1, AP2, AP3, US1, US2, US3]. The legacy names [Europe, Europe2, India, Singapore, US] are still accepted and map to the same endpoints.
     AllowedValues:
+      - EU1
+      - EU2
+      - AP1
+      - AP2
+      - AP3
+      - US1
+      - US2
+      - US3
+      # Deprecated aliases, kept so existing stacks keep deploying
       - Europe
       - Europe2
       - India
       - Singapore
       - US
-      - US2
-    Default: Europe
+    Default: EU1
   PrivateKey:
     Type: String
     Description: The Coralogix private key which is used to validate your authenticity
@@ -171,6 +179,11 @@ Parameters:
     Description: Failure notification email address
     MaxLength: 320
     Default: ""
+  SnsKmsKeyArn:
+    Type: String
+    Description: Optional KMS key ARN (not an alias) to encrypt the Lambda failure-notification SNS topic. Leave empty for no encryption. The key policy must allow sns.amazonaws.com and the Lambda execution role to use kms:Decrypt and kms:GenerateDataKey*.
+    AllowedPattern: '^$|^arn:[a-z0-9-]+:kms:[a-z0-9-]+:[0-9]{12}:key/.+$'
+    Default: ""
   LogsToStdout:
     Type: String
     Description: Send logs to stdout/cloudwatch [True,False]
@@ -180,24 +193,47 @@ Parameters:
     Default: "False"
 Mappings:
   CoralogixRegionMap:
-    Europe:
-      LogUrl: https://ingress.coralogix.com/api/v1/logs
-    Europe2:
-      LogUrl: https://ingress.eu2.coralogix.com/api/v1/logs
-    India:
-      LogUrl: https://ingress.coralogix.in/api/v1/logs
-    Singapore:
-      LogUrl: https://ingress.coralogixsg.com/api/v1/logs
-    US:
-      LogUrl: https://ingress.coralogix.us/api/v1/logs
+    EU1:
+      LogUrl: https://ingress.eu1.coralogix.com/logs/v1/singles
+    EU2:
+      LogUrl: https://ingress.eu2.coralogix.com/logs/v1/singles
+    AP1:
+      LogUrl: https://ingress.ap1.coralogix.com/logs/v1/singles
+    AP2:
+      LogUrl: https://ingress.ap2.coralogix.com/logs/v1/singles
+    AP3:
+      LogUrl: https://ingress.ap3.coralogix.com/logs/v1/singles
+    US1:
+      LogUrl: https://ingress.us1.coralogix.com/logs/v1/singles
     US2:
-      LogUrl: https://ingress.cx498.coralogix.com/api/v1/logs
+      LogUrl: https://ingress.us2.coralogix.com/logs/v1/singles
+    US3:
+      LogUrl: https://ingress.us3.coralogix.com/logs/v1/singles
+    # Deprecated aliases, kept so existing stacks keep deploying
+    Europe:
+      LogUrl: https://ingress.eu1.coralogix.com/logs/v1/singles
+    Europe2:
+      LogUrl: https://ingress.eu2.coralogix.com/logs/v1/singles
+    India:
+      LogUrl: https://ingress.ap1.coralogix.com/logs/v1/singles
+    Singapore:
+      LogUrl: https://ingress.ap2.coralogix.com/logs/v1/singles
+    US:
+      LogUrl: https://ingress.us1.coralogix.com/logs/v1/singles
 Conditions:
   ShouldCreateResource: !Not
     - !Equals
       - !Ref NotificationEmail
       - ''
+  IsSnsKmsKeySet: !Not [!Equals [!Ref SnsKmsKeyArn, '']]
 Resources:
+  LambdaFunctionEventInvokeConfigOnFailureTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      KmsMasterKeyId: !If
+        - IsSnsKmsKeySet
+        - !Ref SnsKmsKeyArn
+        - !Ref AWS::NoValue
   DynamoDB:
     Type: AWS::Serverless::SimpleTable
     Properties:
@@ -210,9 +246,10 @@ Resources:
       Description: Send logs from Salesforce event-logs API to Coralogix.
       CodeUri:
         Bucket: !Sub 'coralogix-serverless-repo-${AWS::Region}'
-        Key: sf-eventlog.zip
+        # Versioned: CloudFormation only redeploys the code when the key changes, and this runtime needs the new code.
+        Key: sf-eventlog-1.1.1.zip
       Handler: app.lambda_handler
-      Runtime: python3.9
+      Runtime: python3.14
       Architectures:
         - Ref: FunctionArchitecture
       MemorySize:
@@ -254,10 +291,22 @@ Resources:
         DestinationConfig:
           OnFailure:
             Type: SNS
+            Destination: !Ref LambdaFunctionEventInvokeConfigOnFailureTopic
       Policies:
         - DynamoDBCrudPolicy:
             TableName:
               Ref: DynamoDB
+        - !If
+          - IsSnsKmsKeySet
+          - Version: '2012-10-17'
+            Statement:
+              - Sid: SnsKms
+                Effect: Allow
+                Action:
+                  - kms:Decrypt
+                  - kms:GenerateDataKey*
+                Resource: !Ref SnsKmsKeyArn
+          - !Ref AWS::NoValue
       Events:
         CWSchedule:
           Type: Schedule
@@ -276,4 +325,4 @@ Resources:
       Endpoint:
         Ref: NotificationEmail
       TopicArn:
-        Ref: LambdaFunction.DestinationTopic
+        Ref: LambdaFunctionEventInvokeConfigOnFailureTopic
